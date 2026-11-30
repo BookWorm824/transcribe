@@ -10,11 +10,12 @@ import tkinter.font as tkfont
 from tkinter import ttk
 
 import documents
+import pagefonts
 import tablebox
 
-SERIF = "Georgia" if os.name == "nt" else "DejaVu Serif"
 DOT = "•  "
-# size, bold, italic, colour, and other looks for each style; the sizes are for a page with the whole width
+# size, bold, italic, colour, and other looks for each style; the sizes are for a page with the whole
+# width, at the usual size
 LOOK = {"title": (22, True, False, "ink", {"justify": "center", "spacing3": 8}),
         "h1": (16, True, False, "accent", {"spacing1": 12, "spacing3": 4}),
         "h2": (13, True, False, "ink", {"spacing1": 8, "spacing3": 3}),
@@ -37,9 +38,11 @@ ALL = (*LOOK, *documents.ROWS)
 class DocBox(tk.Frame):
     """lines: documents lines. look: the window's colours (bg, card, ink, muted, accent, line, yellow, tint,
     added, hand, stamp). wide: the page has the whole width. changed(): called after each change.
-    ask(question): yes or no, before a table's words are taken out."""
+    ask(question): yes or no, before a table's words are taken out. page_font: (font, size), from
+    pagefonts."""
 
-    def __init__(self, parent, lines, look, font, px, wide=True, changed=lambda: None, ask=lambda q: True):
+    def __init__(self, parent, lines, look, font, px, wide=True, changed=lambda: None, ask=lambda q: True,
+                 page_font=(None, None)):
         super().__init__(parent, bg=look["bg"])
         self.look, self.font, self.px, self.changed, self.ask, self.wide = look, font, px, changed, ask, wide
         self.smaller, self.short = 0 if wide else 1, False
@@ -52,6 +55,8 @@ class DocBox(tk.Frame):
         self.style = ttk.Combobox(bar, state="readonly", width=13, values=list(documents.NAMES.values()))
         self.style.pack(side="left")
         self.style.bind("<<ComboboxSelected>>", self._restyle)
+        # the wheel over it scrolls nothing: it would change the line's style without them noticing
+        self.style.bind("<MouseWheel>", lambda e: "break")
 
         def small(text, cmd):
             b = ttk.Button(bar, text=text, style="Small.TButton", command=cmd)
@@ -80,26 +85,12 @@ class DocBox(tk.Frame):
         pad = px(40) if wide else px(14)
         t = self.text = tk.Text(hold, wrap="word", undo=True, width=10, height=5, bg=look["card"], fg=look["ink"],
                                 insertbackground=look["ink"], relief="flat", bd=0, highlightthickness=0,
-                                padx=pad, pady=px(20) if wide else px(10), font=(SERIF, 12 - self.smaller))
+                                padx=pad, pady=px(20) if wide else px(10), font=(pagefonts.FONT, 12))
         t.grid(row=0, column=0, sticky="nsew")
         sb = ttk.Scrollbar(hold, orient="vertical", command=t.yview)
         sb.grid(row=0, column=1, sticky="ns")
         t.configure(yscrollcommand=sb.set)
-        colours = {"ink": look["ink"], "muted": look["muted"], "accent": look["accent"], "hand": look["hand"],
-                   "stamp": look["stamp"]}
-        for name, (size, b, i, colour, rest) in LOOK.items():
-            size -= self.smaller + (3 if not wide and size > 15 else 0)
-            f = self.fonts[name] = (SERIF, size, *(["bold"] if b else []), *(["italic"] if i else []))
-            rest = {k: v if isinstance(v, str) else px(v) for k, v in rest.items()}
-            t.tag_configure(name, font=f, foreground=colours[colour], **rest)
-            for mark, words in (("b", ("bold",)), ("i", ("italic",)), ("bi", ("bold", "italic"))):
-                more = dict.fromkeys([*f[2:], *words])
-                t.tag_configure(f"{mark}:{name}", font=(SERIF, size, *more))
-        self.row_font = (self.font, 11 - self.smaller)
-        for name in documents.ROWS:
-            f = self.row_font + (("bold",) if name == "th" else ())
-            t.tag_configure(name, font=f, background=look["tint"] if name == "th" else look["card"],
-                            spacing1=px(3), spacing3=px(3), lmargin1=px(8), lmargin2=px(24))
+        self._set_fonts(*page_font)
         t.tag_configure("added", background=look["added"])
         t.tag_configure("unsure", background=look["yellow"], foreground=look["ink"])
         t.tag_raise("sel")
@@ -111,6 +102,33 @@ class DocBox(tk.Frame):
         t.bind("<Control-i>", lambda e: self._mark("i"))
         self.show(lines)
         t.edit_reset()
+
+    def _set_fonts(self, font=None, size=None):
+        t, look, px = self.text, self.look, self.px
+        family, size = pagefonts.chosen(font, size)
+        k = size / pagefonts.SIZE
+        colours = {"ink": look["ink"], "muted": look["muted"], "accent": look["accent"], "hand": look["hand"],
+                   "stamp": look["stamp"]}
+        t.configure(font=(family, max(6, round((12 - self.smaller) * k))))
+        for name, (points, b, i, colour, rest) in LOOK.items():
+            points = max(6, round((points - self.smaller - (3 if not self.wide and points > 15 else 0)) * k))
+            f = self.fonts[name] = (family, points, *(["bold"] if b else []), *(["italic"] if i else []))
+            rest = {key: v if isinstance(v, str) else px(v) for key, v in rest.items()}
+            t.tag_configure(name, font=f, foreground=colours[colour], **rest)
+            for mark, words in (("b", ("bold",)), ("i", ("italic",)), ("bi", ("bold", "italic"))):
+                t.tag_configure(f"{mark}:{name}", font=(family, points, *dict.fromkeys([*f[2:], *words])))
+        self.row_font = (family, max(6, round((11 - self.smaller) * k)))
+        for name in documents.ROWS:
+            f = self.row_font + (("bold",) if name == "th" else ())
+            t.tag_configure(name, font=f, background=look["tint"] if name == "th" else look["card"],
+                            spacing1=px(3), spacing3=px(3), lmargin1=px(8), lmargin2=px(24))
+
+    def set_font(self, font, size):
+        """Show the page in this font and size. Its words, and where they are in it, stay the same."""
+        top = self.text.yview()[0]
+        self._set_fonts(font, size)
+        self.tidy()
+        self.text.yview_moveto(top)
 
     def _fit_bar(self, e):
         """Shorter buttons when they don't all fit (beside the picture, with bigger text)."""
@@ -347,10 +365,13 @@ class DocBox(tk.Frame):
         self.changed()
 
     def _mark(self, mark):
-        """Bold or italic on the chosen words, or off when they all are."""
+        """Bold or italic on the chosen words (the line they're on, when none are), or off when they all
+        are."""
         t = self.text
-        if t.tag_ranges("sel"):
-            a, z = t.index("sel.first"), t.index("sel.last")
+        chosen = bool(t.tag_ranges("sel"))
+        a, z = (t.index("sel.first"), t.index("sel.last")) if chosen else (
+            t.index("insert linestart"), t.index("insert lineend"))
+        if t.compare(a, "<", z) and (chosen or self._style_at(self._now()) not in (*documents.ROWS, "pic")):
             on, x = False, a
             while t.compare(x, "<", z):
                 if t.get(x) != "\n" and mark not in t.tag_names(x):

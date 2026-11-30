@@ -28,6 +28,7 @@ import cllook as CL  # noqa: E402  (the step-by-step start page, shared with Cle
 import handwriting as hand  # noqa: E402
 import tablebox  # noqa: E402
 import docbox  # noqa: E402
+import pagefonts  # noqa: E402
 import webrecipe as web  # noqa: E402
 import printrecipe  # noqa: E402
 import scanrecipe  # noqa: E402
@@ -2192,7 +2193,8 @@ class App(tk.Tk):
             action("docx", "Save for Word\u2026", lambda: self._hand_save(".docx"), main=True)
         if sheet:
             action("xlsx", "Save for Excel\u2026", lambda: self._hand_save(".xlsx"), main=not word)
-        action("txt", "Save as text\u2026", self._hand_save, main=not sheet and not word)
+        # instead of "Save as text" (the owner, 2026-11-30)
+        action("pdf", "Save as PDF\u2026", lambda: self._hand_save(".pdf"), main=not sheet and not word)
         self.hand_copy = action("copy", "Copy all", self._hand_copy)
         if kind == "recipe":            # just the recipe, on the default printer (the owner, 2026-11-30)
             action("print", "Print this page", self._hand_print)
@@ -2232,12 +2234,8 @@ class App(tk.Tk):
             small(tools, "Turn", self._hand_turn)
             small(tools, "Bigger", lambda: self._hand_size(1.25))
             small(tools, "Smaller", lambda: self._hand_size(0.8))
-        if page.web and self.text_size == "Normal" and len(pages) == 1 and not self.settings.get("scanner"):
-            tools = tk.Frame(bar, bg=BG)                # on the line above, so the recipe has more room
-            tools.pack(side="right")
-        else:
-            tools = tk.Frame(both, bg=BG)
-            tools.grid(row=r_at, column=c_at, sticky="w", padx=(side, 0), pady=(X(8) if table else 0, X(5)))
+        tools = tk.Frame(both, bg=BG)
+        tools.grid(row=r_at, column=c_at, sticky="w", padx=(side, 0), pady=(X(8) if table else 0, X(5)))
         btns = []
         if page.web and page.link:
             btns.append(("Open the web page", lambda: self._web_open(page.link)))
@@ -2256,7 +2254,8 @@ class App(tk.Tk):
                      ("Remove row", lambda: self._hand_remove("row")),
                      ("Remove column", lambda: self._hand_remove("column"))]
         room = self.minsize()[0] - 2 * X(34) - X(12)
-        self._hand_tools(tools, btns, room if table or alone else room // 2 - X(8))
+        self._hand_tools(tools, btns, room if table or alone else room // 2 - X(8),
+                         () if table else (self._font_choice, self._size_choice))
         self._hand_review_bar(p, page)
 
         self.hand_canvas = None
@@ -2292,7 +2291,7 @@ class App(tk.Tk):
                 both, page.lines() if page.text.strip() else [],
                 {"bg": BG, "card": CARD, "ink": INK, "muted": MUTED, "accent": ACCENT, "line": LINE, "yellow": YELLOW,
                  "tint": TINT, "added": ADDED, "hand": HAND_INK, "stamp": STAMP_INK}, FONT, X, alone,
-                self._hand_marks, lambda q: messagebox.askyesno(APP, q))
+                self._hand_marks, lambda q: messagebox.askyesno(APP, q), self._page_font())
             box.grid(row=1, column=c_at, sticky="nsew", padx=(side, 0))
             box.mark_added(page.review.get("added", ()))
             self.hand_was = box.get()
@@ -2302,14 +2301,13 @@ class App(tk.Tk):
             else:
                 self._hand_picture()
             return
-        serif = "Georgia" if os.name == "nt" else FONT
         right = tk.Frame(both, bg=LINE, padx=1, pady=1)
         right.grid(row=1, column=c_at, sticky="nsew", padx=(side, 0))
         right.rowconfigure(0, weight=1)
         right.columnconfigure(0, weight=1)
         box = tk.Text(right, wrap="word", undo=True, width=10, height=5, bg=CARD, fg=INK, insertbackground=INK,
                       relief="flat", bd=0, highlightthickness=0, padx=X(36) if alone else X(12),
-                      pady=X(24) if alone else X(10), font=(serif, 13 if alone else 12), spacing1=2, spacing3=2)
+                      pady=X(24) if alone else X(10), spacing1=2, spacing3=2)
         box.grid(row=0, column=0, sticky="nsew")
         sb = ttk.Scrollbar(right, orient="vertical", command=box.yview)
         sb.grid(row=0, column=1, sticky="ns")
@@ -2317,11 +2315,9 @@ class App(tk.Tk):
         box.tag_configure("added", background=ADDED)
         box.tag_configure("unsure", background=YELLOW, foreground=INK)
         if kind == "recipe":
-            box.tag_configure("title", font=(serif, 22 if alone else 16, "bold"), spacing3=X(4))
-            box.tag_configure("about", font=(FONT, 10), foreground=MUTED)
-            box.tag_configure("part", font=(serif, 15 if alone else 12, "bold"), foreground=ACCENT, spacing3=X(4))
             box.tag_configure("gap", font=(FONT, 6))
             box.tag_configure("between", foreground=LINE, justify="center")
+        self._words_font(box)
         box.tag_raise("added")
         box.tag_raise("unsure")
         box.tag_raise("sel")
@@ -2364,12 +2360,61 @@ class App(tk.Tk):
                 btns[k].pack(in_=row, side="right", padx=(X(10), 0))
                 btns[k].lift()
 
-    def _hand_tools(self, frame, btns, room):
-        """Small buttons in as many lines as they need for `room`."""
+    def _page_font(self):
+        """The font and size they've chosen for pages."""
+        return pagefonts.chosen(self.settings.get("page_font"), self.settings.get("page_size"))
+
+    def _choice(self, frame, label, values, now, wide, picked):
+        hold = tk.Frame(frame, bg=BG)
+        tk.Label(hold, text=label, bg=BG, fg=MUTED, font=(FONT, 9)).pack(side="left", padx=(self._px(4), self._px(4)))
+        box = ttk.Combobox(hold, state="readonly", width=wide, values=values)
+        box.set(now)
+        box.pack(side="left")
+        box.bind("<<ComboboxSelected>>", lambda e: (box.selection_clear(), picked(box.get())))
+        box.bind("<MouseWheel>", lambda e: "break")     # the wheel never changes it by accident
+        return hold, box
+
+    def _font_choice(self, frame):
+        hold, self.font_box = self._choice(frame, "Font", pagefonts.here(), self._page_font()[0], 17,
+                                           lambda v: self._set_page_font("page_font", v))
+        return hold
+
+    def _size_choice(self, frame):
+        hold, self.size_box = self._choice(frame, "Size", pagefonts.SIZES, self._page_font()[1], 3,
+                                           lambda v: self._set_page_font("page_size", int(v)))
+        return hold
+
+    def _set_page_font(self, key, value):
+        """The font or size for every page, on screen and when it's saved or printed. Kept for next time."""
+        if self.settings.get(key) != value:
+            self.settings[key] = value
+            save_settings(self.settings)
+        box = self.hand_box
+        if isinstance(box, docbox.DocBox):
+            box.set_font(*self._page_font())
+        elif box is not None and box.winfo_exists():
+            self._words_font(box)
+            self._hand_marks()
+
+    def _words_font(self, box):
+        """A plain text or recipe page in the font and size they chose."""
+        family, size = self._page_font()
+        X, alone, k = self._px, self.hand_canvas is None, size / pagefonts.SIZE
+        points = lambda n: max(6, round(n * k))         # noqa: E731
+        box.configure(font=(family, points(13 if alone else 12)))
+        if self.hand_pages[self.hand_n].kind == "recipe":
+            box.tag_configure("title", font=(family, points(22 if alone else 16), "bold"), spacing3=X(4))
+            box.tag_configure("about", font=(FONT, points(10)), foreground=MUTED)
+            box.tag_configure("part", font=(family, points(15 if alone else 12), "bold"), foreground=ACCENT, spacing3=X(4))
+
+    def _hand_tools(self, frame, btns, room, more=()):
+        """Small buttons in as many lines as they need for `room`. more: what else goes after them,
+        each made by calling it."""
         X, row, left = self._px, None, 0
         self.hand_tool_btns = {}
-        for text, cmd in btns:
-            b = ttk.Button(frame, text=text, style="Small.TButton", command=cmd)
+        for text, cmd in [*btns, *((None, make) for make in more)]:
+            b = ttk.Button(frame, text=text, style="Small.TButton", command=cmd) if text else cmd(frame)
+            b.update_idletasks()
             need = b.winfo_reqwidth() + X(6)
             if row is None or need > left:
                 row = tk.Frame(frame, bg=BG)
@@ -2378,7 +2423,8 @@ class App(tk.Tk):
             b.pack(in_=row, side="left", padx=(0, X(6)))
             b.lift()
             left -= need
-            self.hand_tool_btns[text] = b
+            if text:
+                self.hand_tool_btns[text] = b
 
     # ---------- what the last check did ----------
     def _hand_review_bar(self, p, page):
@@ -2859,7 +2905,8 @@ class App(tk.Tk):
         self.after(2500, lambda: btn.winfo_exists() and btn.config(text="Copy all"))
 
     def _hand_print(self):
-        """Print just the recipe showing, with their changes, on the default printer."""
+        """Print just the recipe showing, with their changes. Windows' print window opens first, to
+        choose the printer and so on (the owner, 2026-11-30: "it needs to pop up the screen")."""
         self._hand_keep()
         recipes = hand.layouts.parse_recipes(self.hand_pages[self.hand_n].text)
         if not recipes:
@@ -2867,11 +2914,14 @@ class App(tk.Tk):
             return
         btn = self.hand_save_btns["print"]
         btn.config(text="Printing\u2026", state="disabled")
+        font, size = self._page_font()
+        look_ = {k: v for k, v, usual in (("font", font, pagefonts.FONT), ("size", size, pagefonts.SIZE)) if v != usual}
+        owner = int(self.wm_frame(), 16) if os.name == "nt" else 0
 
         def work():
             printer = trouble = ""
             try:
-                printer = printrecipe.print_apart(recipes)
+                printer = printrecipe.print_apart(recipes, look=look_, owner=owner)
             except printrecipe.Canceled:
                 pass                    # they closed the printer's own window
             except hand.HandError as ex:
@@ -2893,7 +2943,7 @@ class App(tk.Tk):
         if printer:
             if here:
                 lbl = self.hand_saved_lbl
-                lbl.config(text=f"\u2713 Sent to your default printer: {printer}", cursor="")
+                lbl.config(text=f"\u2713 Sent to {printer}", cursor="")
 
                 def back():
                     if btn.winfo_exists():
@@ -2910,9 +2960,12 @@ class App(tk.Tk):
                                         "Show in folder" if self.hand_saved else "")
 
     def _hand_save(self, ending=".txt"):
-        """Save every page as one text, Word or Excel file. The path, or None if it wasn't saved."""
+        """Save every page as one PDF, Word, Excel or text file (text only to check or clean it). The
+        path, or None if it wasn't saved."""
+        font = self._page_font()
         name, what, write = {".xlsx": ("Save for Excel", "Excel spreadsheet", hand.write_sheet),
-                             ".docx": ("Save for Word", "Word document", hand.write_word),
+                             ".docx": ("Save for Word", "Word document", lambda p, o: hand.write_word(p, o, *font)),
+                             ".pdf": ("Save as PDF", "PDF", lambda p, o: hand.write_pdf(p, o, *font)),
                              ".txt": ("Save as plain text", "Plain text", hand.write_text)}[ending]
         self._hand_keep()
         first = self.hand_pages[0]
@@ -2929,7 +2982,7 @@ class App(tk.Tk):
             return None
         try:
             self.hand_saved, missed = write(self.hand_pages, out), 0
-            if ending == ".docx":
+            if ending in (".docx", ".pdf"):
                 self.hand_saved, missed = self.hand_saved
         except hand.HandError as ex:
             messagebox.showinfo(APP, str(ex))

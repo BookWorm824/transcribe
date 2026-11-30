@@ -10,6 +10,7 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 import documents
+import pagefonts
 
 W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
@@ -124,16 +125,19 @@ def _drawing(n, wide, high, what):
             "</wp:inline></w:drawing></w:r>")
 
 
-def _styles():
+def _styles(font, size):
+    k = size / pagefonts.SIZE
+    resize = lambda look: re.sub(r'(<w:sz w:val=")(\d+)', lambda m: m[1] + str(round(int(m[2]) * k)), look)         # noqa: E731
     out = [f'{TOP}<w:styles xmlns:w="{W}"><w:docDefaults><w:rPrDefault><w:rPr>'
-           '<w:rFonts w:ascii="Georgia" w:hAnsi="Georgia" w:eastAsia="Georgia" w:cs="Times New Roman"/><w:sz w:val="22"/>'
-           '<w:szCs w:val="22"/><w:lang w:val="en-US"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr>'
+           '<w:rFonts w:ascii="@font" w:hAnsi="@font" w:eastAsia="@font" w:cs="@font"/><w:sz w:val="22"/>'
+           '<w:szCs w:val="@size"/><w:lang w:val="en-US"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr>'
            '<w:spacing w:after="140" w:line="264" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>'
            '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>']
+    out = [resize(out[0]).replace("@font", escape(font)).replace("@size", str(size * 2))]
     for id_, name, base, para, run in LOOKS.values():
         out.append(f'<w:style w:type="paragraph" w:styleId="{id_}"><w:name w:val="{name}"/><w:basedOn w:val="{base}"/>'
                    f'<w:next w:val="{id_ if id_ in ("ListBullet", "NumberedItem") else "Normal"}"/><w:qFormat/>'
-                   + (f"<w:pPr>{para}</w:pPr>" if para else "") + (f"<w:rPr>{run}</w:rPr>" if run else "") + "</w:style>")
+                   + (f"<w:pPr>{para}</w:pPr>" if para else "") + (f"<w:rPr>{resize(run)}</w:rPr>" if run else "") + "</w:style>")
     return "".join(out) + "</w:styles>"
 
 
@@ -143,8 +147,10 @@ NUMBERING = (f'{TOP}<w:numbering xmlns:w="{W}"><w:abstractNum w:abstractNumId="0
              '<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>')
 
 
-def write_docx(out, items):
-    """items: layouts.together(pages). -> (the file, how many pictures couldn't be cut out)"""
+def write_docx(out, items, font=None, size=None):
+    """items: layouts.together(pages). font, size: see pagefonts. -> (the file, how many pictures couldn't
+    be cut out)"""
+    font, size = pagefonts.chosen(font, size)
     body, media, missed, last, was_table = [], [], 0, None, False
     for kind, what, page in items:
         new_page = last is not None and page is not last
@@ -199,7 +205,7 @@ def write_docx(out, items):
             f'wordprocessingDrawing"><w:body>{"".join(body)}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" '
             'w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr>'
             "</w:body></w:document>"),
-        "word/styles.xml": _styles(),
+        "word/styles.xml": _styles(font, size),
         "word/numbering.xml": NUMBERING,
         "word/_rels/document.xml.rels": (
             f'{TOP}<Relationships xmlns="{pkg}/relationships"><Relationship Id="rId1" Type="{REL}/styles" Target="styles.xml"/>'

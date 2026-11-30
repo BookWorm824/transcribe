@@ -40,8 +40,23 @@ USING IT
    spelling.
    If one page is something else (a recipe in with the letters), click Typeset, Plain text,
    Recipes or Tables above it. Each one is kept, so you can change back.
-4. Click "Save for Word...", "Save for Excel..." (when there are recipes or tables) or "Save as
-   text...". To add more pages first, click "Add pages".
+4. Pick a Font and Size if you like (see FONT, SIZE AND BOLD below).
+5. Click "Save for Word..." (when there are typeset pages), "Save for Excel..." (when there are
+   recipes or tables) or "Save as PDF...". To add more pages first, click "Add pages". If you
+   only want the words, click "Copy all" and paste them.
+
+
+FONT, SIZE AND BOLD
+- Pick a Font and Size above the page. You'll see them on typeset, plain text and recipe pages.
+  Tables look the same on screen, but use them when you save for Word or as a PDF. Printed
+  recipes use them too. Excel keeps its own.
+- The size is for normal words. Titles and headings get bigger or smaller with it. In a PDF,
+  a table that doesn't fit across the page gets smaller letters.
+- Your choices are for every page, and they're kept for next time. The usual ones are Georgia
+  and 11. With those, a printed recipe picks its own look and size, to fit on one page if it
+  can.
+- On a typeset page, select some words and click Bold or Italic. If nothing is selected, it
+  changes the whole line.
 
 
 TYPESET PAGES
@@ -49,11 +64,12 @@ TYPESET PAGES
   For bold or italic, select the words first.
 - To change a table, click in it, then click "Edit table". Click "Done with table" when you're
   finished.
-- Charts and pictures show as [Picture: ...] on the page. In the Word file, they're cut out of
-  your scan. Keep the scan where it is until you've saved. Check them in Word, because the AI
-  can cut one a little too close.
-- Each scanned page starts on a new page in Word. Two columns become one, and it doesn't copy
-  the original's fonts.
+- Charts and pictures show as [Picture: ...] on the page. In Word and PDF files, they're cut out
+  of your scan. Keep the scan where it is until you've saved. Check them after you save, because
+  the AI can cut one a little too close.
+- Each scanned page starts on a new page in Word and PDF files. Two columns become one, and it
+  doesn't copy the original's fonts.
+- You can search a PDF and copy its words. Transcribe won't save over one of your originals.
 
 
 CHECKING AGAIN
@@ -86,10 +102,10 @@ RECIPES
   Windows: open Windows Settings, go to Bluetooth & devices, then Printers & scanners.
 - Each recipe gets its title, who it's from, how much it makes, ingredients, steps and notes,
   but only what's written on the page.
-- Click "Print this page" to print just the recipe, with your changes, on your default printer.
-  Transcribe shows which printer that is. To change it, open Windows Settings, go to Bluetooth &
-  devices, then Printers & scanners. If it's "Microsoft Print to PDF", Windows asks where to
-  save a PDF instead of printing on paper.
+- Click "Print this page" to print just the recipe, with your changes. The Windows print window
+  opens so you can choose the printer, how many copies, and other options such as color and
+  paper. Nothing prints until you click Print. Your default printer is already picked. If that's
+  "Microsoft Print to PDF", Windows asks where to save a PDF instead of printing on paper.
 - Press Tab between an amount and its ingredient. Keep the lines that say Ingredients, Steps
   and Notes. A line of dashes goes between two recipes.
 - If a recipe is written as sentences, the ingredients list may be missing some. All the

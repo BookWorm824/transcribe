@@ -791,7 +791,7 @@ def all_text(pages, tabs=False):
     return layouts.all_text(pages, tabs)
 
 
-SAVED_AS = {".txt": " (plain text)", ".xlsx": " (spreadsheet)", ".docx": " (typeset)"}
+SAVED_AS = {".txt": " (plain text)", ".xlsx": " (spreadsheet)", ".docx": " (typeset)", ".pdf": " (typeset)"}
 
 
 def out_name(pages, ending=".txt"):
@@ -807,7 +807,13 @@ def _ready_to_save(pages, out, ending):
     if not any(p.words().strip() for p in pages):
         raise HandError("There are no words to save yet.")
     out = Path(out)
-    return out if out.suffix.lower() == ending else out.with_name(out.name + ending)
+    out = out if out.suffix.lower() == ending else out.with_name(out.name + ending)
+    for p in pages:                     # a scan can be a PDF too
+        if not p.web and (os.path.normcase(os.path.abspath(p.path)) == os.path.normcase(os.path.abspath(out)) or (
+                out.exists() and os.path.exists(p.path) and os.path.samefile(p.path, out))):
+            raise HandError("That's one of your originals, and Transcribe never changes those. Save it with a "
+                            "different name.")
+    return out
 
 
 def write_text(pages, out):
@@ -825,8 +831,14 @@ def write_sheet(pages, out):
     return layouts.write_xlsx(out, layouts.sheets(pages))
 
 
-def write_word(pages, out):
+def write_word(pages, out, font=None, size=None):
     """Save as a Word document, typeset, with its tables, charts and pictures. -> (the file, how many
     pictures couldn't be put in)"""
     import wordfile
-    return wordfile.write_docx(_ready_to_save(pages, out, ".docx"), layouts.together(pages))
+    return wordfile.write_docx(_ready_to_save(pages, out, ".docx"), layouts.together(pages), font, size)
+
+
+def write_pdf(pages, out, font=None, size=None):
+    """The same, as a PDF."""
+    import pdffile
+    return pdffile.write_pdf(_ready_to_save(pages, out, ".pdf"), layouts.together(pages), font, size)
