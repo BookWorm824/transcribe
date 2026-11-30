@@ -184,6 +184,42 @@ def test_a_ready_recipe_needs_no_ai_and_its_corrections_are_kept(site, monkeypat
     assert again.text == p.text and again.source == p.source and len(Site.seen) == 1
 
 
+def test_getting_a_recipe_again_adds_to_it_and_keeps_every_correction(site, monkeypatch):
+    answers(monkeypatch, OSError("the AI must not be asked"))
+    p, = W.get([W.WebPage(site + "/pie")])
+    r, = Y.parse_recipes(p.text)
+    r["title"] = "My pie"                                       # corrected
+    r["ingredients"] = [x for x in r["ingredients"] if "apples" not in x[1]]     # taken out
+    r["notes"] = (r["notes"] + "\nGrandma used less salt.").strip()             # their own note
+    p.text = Y.recipe_text([r])
+    was, seen = p.text, list(p.seen)
+    new = W.check_one(p)
+    assert p.text == was and new.text == was and not new.review["added"] and not new.review["differ"]
+    assert "Grandma used less salt." in new.text and "apples" not in new.text.split("Steps")[0]
+    # an ingredient the site (or the AI) left out before is added
+    p.seen = [x for x in seen if "butter" not in x]
+    r["ingredients"] = [x for x in r["ingredients"] if "butter" not in x[1]]
+    p.text = Y.recipe_text([r])
+    new = W.check_one(p)
+    got, = Y.parse_recipes(new.text)
+    assert len(new.review["added"]) == 1 and "butter" in new.review["added"][0]
+    assert [x for x in got["ingredients"] if "butter" not in x[1]] == r["ingredients"]
+    assert got["title"] == "My pie" and "Grandma used less salt." in got["notes"]
+    new.save()
+    back, = W.get([W.WebPage(site + "/pie")])
+    assert back.text == new.text and back.review == new.review and back.seen == new.seen
+    assert back.put_back() and back.text == p.text
+    # a site that's down changes nothing
+    q = W.WebPage(site + "/no")
+    q.text, q.read = was, True
+    with pytest.raises(H.HandError):
+        W.check_one(q)
+    assert q.text == was
+    # one that wasn't got the first time is simply got now, with nothing to undo
+    q = W.check_one(W.WebPage(site + "/pie"))
+    assert q.read and "Aunt Jo's Pie" in q.text and q.before is None
+
+
 def recipe(**kw):
     return json.dumps({"recipes": [dict({"title": "Toast", "from": "", "makes": "", "notes": "", "ingredients": [
         {"amount": "2", "item": "slices bread"}], "steps": ["Toast the bread."]}, **kw)]})

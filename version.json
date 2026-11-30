@@ -1,5 +1,5 @@
 {
- "version": "1.5.0",
+ "version": "1.6.0",
  "from": "CleanRead 1.17.112",
  "files": [
   "Transcribe.pyw",
@@ -15,6 +15,8 @@
   "cllook.py",
   "cvlang.py",
   "cvlook.py",
+  "docbox.py",
+  "documents.py",
   "filters.py",
   "freezes.py",
   "handwriting.py",
@@ -24,14 +26,16 @@
   "ollama_care.py",
   "pdfbook.py",
   "printrecipe.py",
+  "rerun.py",
   "scanrecipe.py",
   "shared_learned.json",
   "sweeper.py",
   "tablebox.py",
-  "webrecipe.py"
+  "webrecipe.py",
+  "wordfile.py"
  ],
  "sha256": {
-  "Transcribe.pyw": "664928f941d74f9fee2cc572b28a88634cc25236b72b8396a2271bcaffe8e8cd",
+  "Transcribe.pyw": "599e6d9481c3b9000c9b69f790dfa89e472ce7f2b2a5230a79f1365428c241b8",
   "cleanlisten.py": "d16da6f93fbf9a06eb411ca24943dab4ba78a987b7fd05514349ae3db767151d",
   "cleanlisten_claude.py": "3a80b6f61df5e734a4e76e27b233427b97c98eb6095fb2fbf01b577440f9b86e",
   "cleanlisten_gemini.py": "5fb4c4dd3fb2b1e23cfbb0ef3a69842f1417b3721c61a269a1b8b154f1ef78fe",
@@ -41,22 +45,26 @@
   "cleanread.py": "8b30c9ba463e723e346f6d121872cf4e7e71fb95eaa45c5bbccf2f74b01617d8",
   "cleanread_logo.png": "69f0b4b14ea2bddcdd7bab0f11cdb2e23e892e6abd0c41e77a4d5bc29f7802ea",
   "cleanview_ai.py": "ecaefc9d222996363744a03de709f923aaef0f17f4d3e190fa473512b3befaa1",
-  "cllook.py": "e84665a46ddc589bdc44acbb9dfe965f3f07a6f14224fe0836dffc9c76dacc96",
+  "cllook.py": "3de16414693d0c8f8d34077755ac8d8065037afd0f2842b183cae0981a46c6f5",
   "cvlang.py": "39ff256ea14dfbfaa830149e51feab70e39ab8b444bcde278058725b3d1f18c9",
   "cvlook.py": "4c720d1916cbc27191101b74e1a75734695e1b152f0e114ca4f5862dae4b4df4",
+  "docbox.py": "7a4be577e61867552cc05948bf477dc52f86b56b0c5c764ae475be635d10cc10",
+  "documents.py": "365225e47bc27e1df7b023471d76d18a7d16c7ee25c124dadd2dfbce32552ca7",
   "filters.py": "a7de6957b400666b0ca80ae8c9ec81f9b3b5385409090c11b5d1238ccd38f9db",
   "freezes.py": "b80a4f91209d2436d50ec0be692ab1faa533fcdd8c66a04290d12864e2e4534a",
-  "handwriting.py": "1c72884c92cc2f38df09ce0b1b737b6aceef58fc08027937a7e526270c800e34",
+  "handwriting.py": "424232c77cc937da8d3e76050545d22b85ba52a812c39cd62570ac081b9c11aa",
   "launcher.pyw": "f1052ed2680e18f2c8332ad31793e50e6bc1d0b193280d6d3df0745cc45575ba",
-  "layouts.py": "df6b5ee5bca7cf0d3b9961e2512b4ee0d702dbcc370816dbe9abe7a97bf23985",
+  "layouts.py": "bed83d08157dafb12ed5da99256307858fcee2d3bcbd16ce746c09cefabff79b",
   "logo.py": "e6396ffb722f15085e40239ccaee4e615a365279ea7f6af59242dd85b1588181",
   "ollama_care.py": "dceb3310f5239b37327f2b78fec68090fc5a2791c0816f907b1af7df56ab6b65",
   "pdfbook.py": "05293c4e347a0dcd9a93bf89cd55322214688f1e8d1bf8c0dc8974d47854c672",
   "printrecipe.py": "1a7e1928b3dd2bd80d3c4c4bb28c33cce3ae1986550882cccaa980c4d08b4164",
+  "rerun.py": "a39db2aa0c061a51d1a5e26b16053a019bf53b2ad7c6a20053e6338f7c14f92d",
   "scanrecipe.py": "f465b7f4774412a98bbe56ad4e9641440518f6962679ac1011ac5462235f2404",
   "shared_learned.json": "9eaac90b12aa6a9da8741d0335c6235ecfe29751e224b194eb6f351eaaa565d8",
   "sweeper.py": "fa13c693bf1ba5902686cd4a005b540148cfec678586bf0c656ed63b6ec2ccfe",
-  "tablebox.py": "ae91618588848cdcd007cd60d4679dfc47af9b011fe3d2f994e002d8d1891906",
-  "webrecipe.py": "f8ab9286ccb1d8e85f05e577fdd06e55786b866d3d02b1545f5cc51ce6251ec1"
+  "tablebox.py": "2c6b74049a0f42a415f5512d6555d8e905c9b53b7f92e9b3ec965524c55e16b9",
+  "webrecipe.py": "2d49690d53f5a87647c09891a56e5b2706815180ab6c08ffe124f9f223e6dc2c",
+  "wordfile.py": "3752a314148a6fd8ad6f6ed90c4014c8fbba1c13e58d1bd477850b86e08b88f2"
  }
 }

@@ -108,7 +108,7 @@ try {
             $lnk.Arguments = "`"$script`""
             $lnk.WorkingDirectory = $AppDir
             $lnk.IconLocation = (Join-Path $AppDir 'cleanread.ico')
-            $lnk.Description = 'Read handwriting and type it out as plain text'
+            $lnk.Description = 'Read printed and handwritten pages and typeset them'
             $lnk.Save()
         }
     }

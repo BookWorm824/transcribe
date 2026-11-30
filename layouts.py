@@ -304,7 +304,7 @@ def _same_table(a, b):
 
 
 def together(pages):
-    """[(kind, what, page)]: pages in order, with a table or a recipe that carries on to the next page
+    """[(kind, what, page)], what: a table, a recipe, words, or a typeset page's lines. Pages in order, with a table or a recipe that carries on to the next page
     put back together (the back of a recipe card has no title)."""
     out, prev = [], None
     for page in pages:
@@ -335,6 +335,11 @@ def together(pages):
                 out += [("recipe", r, page) for r in got]
                 prev = "recipe"
                 continue
+        elif page.kind == "doc":
+            import documents
+            lines = documents.parse(page.text) if page.text.strip() else []
+            if lines:
+                out.append(("doc", lines, page))
         elif page.text.strip():
             out.append(("text", page.text.strip("\n"), page))
         prev = None
@@ -343,9 +348,12 @@ def together(pages):
 
 def all_text(pages, tabs=False):
     """Every page as plain text. tabs: between columns, to paste into Excel."""
+    import documents
     out, was = [], None
     for kind, what, _ in together(pages):
-        if kind == "recipe":
+        if kind == "doc":
+            out.append(documents.as_text(what, tabs))
+        elif kind == "recipe":
             if was == "recipe":
                 out.append(BETWEEN)
             out.append(recipe_text([what], tabs))
@@ -425,6 +433,16 @@ def sheets(pages):
             if what["notes"]:
                 rows += [[], [("Notes", "h"), (what["notes"], "")]]
             name = what["title"] or "Recipe"
+        elif kind == "doc":
+            import documents
+            for g in documents.groups(what):
+                if g[0] == "table":
+                    rows += [[]] + [[(x, "h" if g[1] and not k else "n") for x in r] for k, r in enumerate(g[2])] + [[]]
+                elif g[0] == "pic":
+                    rows.append([(f"[Picture: {documents.box_of(g[1])[1] or 'no caption'}]", "")])
+                else:
+                    rows.append([(documents.plain(g[1]), "t" if g[0] in ("title", "h1", "h2") else "")])
+            name = Path(page.path).stem + (f", page {page.n + 1}" if getattr(page, "of", 1) > 1 else "")
         else:
             rows = [[(x, "")] for x in what.split("\n")]
             name = "Writing, " + Path(page.path).stem

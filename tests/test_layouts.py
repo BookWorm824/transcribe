@@ -220,7 +220,7 @@ def test_pages_with_nothing_found_or_a_muddled_answer_say_so(tmp_path, monkeypat
         answers(monkeypatch, said)
         assert H.read_page(p.as_kind(kind)).note == H.NONE_FOUND[kind]
         answers(monkeypatch, '{"reci')
-        with pytest.raises(H.HandError, match="Try it as writing"):
+        with pytest.raises(H.HandError, match="Try it as plain text"):
             H.read_page(p.as_kind(kind))
     answers(monkeypatch, {"message": {"content": '{"title": "T", "headings": [], "rows": [["1", "2"], ["3'},
                           "done_reason": "length"})

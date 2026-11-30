@@ -10,14 +10,16 @@ WIDEST, NARROWEST = 26, 6       # a column's width in letters; longer words scro
 
 class TableBox(tk.Frame):
     """table: a layouts table. look: the colours (bg, card, ink, muted, line, yellow, tint). changed():
-    called after each change. Enter and the arrows move up and down, Tab moves across."""
+    called after each change. Enter and the arrows move up and down, Tab moves across. only_boxes: a
+    table in a typeset page, without a title or other words of its own (docbox.py). added: rows (their
+    boxes with tabs between) a check added, shown in green."""
 
-    def __init__(self, parent, table, look, font, px, changed=lambda: None):
+    def __init__(self, parent, table, look, font, px, changed=lambda: None, only_boxes=False, added=()):
         super().__init__(parent, bg=look["bg"])
         self.look, self.font, self.px, self.changed = look, font, px, changed
         table = table or {"title": "", "heads": False, "rows": [], "notes": ""}
         self.at = (0, 0)            # the box last clicked in: rows and columns are added by it
-        self.cells = []
+        self.cells, self.added = [], set(added)
         self.rowconfigure(1, weight=1)
         self.columnconfigure(0, weight=1)
         top = tk.Frame(self, bg=look["bg"])
@@ -65,6 +67,12 @@ class TableBox(tk.Frame):
         self.notes.edit_reset()
         self.notes.pack(side="left", fill="x", expand=True, padx=(px(8), 0))
         self.notes.bind("<KeyRelease>", lambda e: self._typed())
+        if only_boxes:
+            low.grid_remove()
+            self.title.pack_forget()
+            for w in top.pack_slaves():
+                if isinstance(w, tk.Label):
+                    w.pack_forget()
         self._build([list(r) for r in table["rows"]] or [["", ""], ["", ""]])
 
     def _across(self, first, last):
@@ -150,8 +158,9 @@ class TableBox(tk.Frame):
         k = self.look
         for r, row in enumerate(self.cells):
             head = r == 0 and self.heads.get()
+            new = bool(self.added) and "\t".join(e.get() for e in row) in self.added
             for e in row:
-                want = (k["yellow"] if "[?]" in e.get() else k["tint"] if head else k["card"], head)
+                want = (k["yellow"] if "[?]" in e.get() else k["added"] if new else k["tint"] if head else k["card"], head)
                 if getattr(e, "painted", None) != want:
                     e.painted = want
                     e.config(bg=want[0], font=(self.font, 10, "bold") if head else (self.font, 10))

@@ -1,6 +1,6 @@
 # Copyright (c) 2026 BookWorm824. All rights reserved. See LICENSE.
-"""Transcribe: reads handwriting (cursive too) from photos, scans and PDFs and types it out as plain
-text, with the AI on this PC (Qwen, through Ollama). Nothing leaves the computer.
+"""Transcribe: reads pages, printed and handwritten (cursive too), from photos, scans and PDFs, with the
+AI on this PC (Qwen, through Ollama). Nothing leaves the computer.
 
 What each page gave is kept in APP_DATA/handwriting/<page>.json, with the person's own corrections,
 so Cancel, closing the window or choosing the same page again never loses or repeats the work.
@@ -18,13 +18,15 @@ import urllib.error
 from pathlib import Path
 
 import cleanview_ai as ai
+import documents
 import layouts
+import rerun
 
 APP_DATA = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".local" / "share") / "Transcribe"
 KEPT = APP_DATA / "handwriting"
 # Tried on 2026-11-29 on four made-up cursive pages (script fonts, not real handwriting): 0.1% of
 # letters wrong. To try another one, set TRANSCRIBE_MODEL or change it here: a page is read again
-# when the model or the instructions change (_key).
+# when the model changes (_key).
 MODEL = os.environ.get("TRANSCRIBE_MODEL", "qwen3-vl:8b-instruct")
 MODEL_GB = 6.2
 LONG_SIDE = 2200        # pictures are shrunk to this: small writing stays clear and it fits the AI
@@ -32,6 +34,8 @@ MAX_PIXELS = 3_600_000
 NUM_CTX, NUM_PREDICT = 8192, 3000
 PICTURES = (".jpg", ".jpeg", ".jfif", ".png", ".tif", ".tiff", ".bmp", ".gif", ".webp", ".heic", ".heif")
 UNSURE = "[?]"
+# What pages of plain text are kept under (KEPT_AS), so it must never change. It's what was asked
+# before 1.6.0, when printed words were often left out; PROMPTS has what's asked now.
 PROMPT = ("Transcribe the handwriting in this picture into plain text, exactly as written. Copy every word, "
           "number and mark in order, line by line, one line of text for each written line. Keep the "
           "writer's own spelling, capitals, punctuation and short forms, even when they are wrong. "
@@ -39,18 +43,39 @@ PROMPT = ("Transcribe the handwriting in this picture into plain text, exactly a
           "If there is no writing, reply only: [blank]. Reply with the text alone.")
 BLANK = "No writing was found on this page."
 CHECK_END = "The AI may have repeated itself or stopped early here. Check this page against the picture."
-# What a page is read as. "text" must keep asking for exactly PROMPT: what was read and corrected
-# before recipes and tables came (1.1.0) is kept under it (Page._key).
-KINDS = ("text", "recipe", "table")
-PROMPTS = {"text": PROMPT, "recipe": layouts.RECIPE_PROMPT, "table": layouts.TABLE_PROMPT}
-FORMS = {"recipe": layouts.RECIPE_FORM, "table": layouts.TABLE_FORM}
-ROOM = {"text": (NUM_CTX, NUM_PREDICT), "recipe": (NUM_CTX, NUM_PREDICT), "table": (10240, 5000)}
+# What a page is read as. KEPT_AS finds what was read and corrected before (Page._key): changing any of
+# these words would hide everyone's corrections. PROMPTS is what the AI is asked, and can change.
+KINDS = ("doc", "text", "recipe", "table")
+KEPT_AS = {"text": PROMPT, "recipe": layouts.RECIPE_PROMPT, "table": layouts.TABLE_PROMPT, "doc": "typeset, 1.6.0"}
+
+
+def _now_asks(kept, *pairs):
+    for old, new in pairs:
+        assert kept.count(old) == 1, old
+        kept = kept.replace(old, new)
+    return kept
+
+
+PROMPTS = {
+    "doc": documents.PROMPT,
+    "text": _now_asks(PROMPT, ("Transcribe the handwriting in this picture into",
+                               "Transcribe all the text in this picture, printed and handwritten, into"),
+                      ("one line of text for each written line", "one line of text for each line on the page"),
+                      ("If there is no writing,", "If there is no text,")),
+    # Not changed: it reads printed recipes too. Saying so (tried 2026-11-30) made the AI shorten a recipe
+    # written as sentences: "Take 4 potatoes ... and fry the pork brown." became "Fry the pork brown."
+    "recipe": layouts.RECIPE_PROMPT,
+    "table": _now_asks(layouts.TABLE_PROMPT, ("with a handwritten table or list in columns",
+                                              "with a table or list in columns, printed or handwritten"))}
+FORMS = {"doc": documents.FORM, "recipe": layouts.RECIPE_FORM, "table": layouts.TABLE_FORM}
+ROOM = {"doc": (10240, 5500), "text": (NUM_CTX, NUM_PREDICT), "recipe": (NUM_CTX, NUM_PREDICT), "table": (10240, 5000)}
 CHECK_LIST = ("Some ingredients may be only in the steps. Check the Ingredients list against the "
               "picture.")
-NONE_FOUND = {"text": BLANK, "recipe": "No recipe was found on this page.",
+NONE_FOUND = {"doc": "No words were found on this page.", "text": BLANK, "recipe": "No recipe was found on this page.",
               "table": "No table was found on this page."}
-FAILED = "This page couldn't be read. Press “Read this page again”."
-EMPTY = (*NONE_FOUND.values(), FAILED)       # notes that go once there are words
+FAILED = "This page couldn't be read. Press “Check again”."
+OLD_FAILED = "This page couldn't be read. Press “Read this page again”."
+EMPTY = (*NONE_FOUND.values(), FAILED, OLD_FAILED)       # notes that go once there are words
 _NOWIN = {"creationflags": 0x08000000} if os.name == "nt" else {}
 
 
@@ -111,14 +136,19 @@ def _file_id(path):
 class Page:
     """One page to read. `turn`: how far the person turned the picture (0, 90, 180, 270, clockwise).
     `joins`: it may carry on from the page before. `web`: it's from a link, not a picture (webrecipe.py).
-    `kind`: what it's read as. Writing and recipes are `text`; a table is `table` (layouts.py)."""
+    `kind`: what it's read as. Plain text, recipes and typeset pages (documents.py) are `text`; a table
+    is `table` (layouts.py).
+    For reading again (rerun.py): `seen` is every line an AI has read here, `kept` the differences they've
+    chosen between, `review` what the last check added or asks about, `runs` how many checks there have
+    been, and `before` the page as it was before the last one, to put back."""
 
     joins, web = True, False
 
     def __init__(self, path, n, of, file_id):
         self.path, self.n, self.of, self.file_id = str(path), n, of, file_id
         self.text, self.note, self.turn, self.read = "", "", 0, False
-        self.kind, self.table = "text", None
+        self.kind, self.table, self.older = "text", None, False     # older: kept before 1.6.0
+        self.seen, self.kept, self.review, self.runs, self.before = [], [], {}, 0, None
 
     @property
     def label(self):
@@ -127,14 +157,15 @@ class Page:
 
     def words(self):
         """What's on the page now, in one piece (is there anything? any [?] in it?)."""
-        return layouts.table_words(self.table) if self.kind == "table" else self.text
+        return (layouts.table_words(self.table) if self.kind == "table" else
+                documents.words_of(self.text) if self.kind == "doc" else self.text)
 
-    def picture(self):
-        """The page the right way up, as an RGB picture."""
+    def picture(self, closer=False):
+        """The page the right way up, as an RGB picture. closer: a PDF page twice as big, to zoom in on."""
         from PIL import Image, ImageOps
         try:
             if self.path.lower().endswith(".pdf"):
-                im = _pdf_page(self.path, self.n)
+                im = _pdf_page(self.path, self.n, LONG_SIDE * (2 if closer else 1))
             else:
                 src = (io.BytesIO(_heic_to_png(self.path))
                        if self.path.lower().endswith((".heic", ".heif")) else self.path)
@@ -158,7 +189,7 @@ class Page:
     # what was read, and their corrections, kept for next time
     # (each kind apart, so trying a page as a table never loses its corrected writing)
     def _key(self):
-        return hashlib.sha1("|".join((self.file_id, str(self.n), MODEL, PROMPTS[self.kind])).encode()).hexdigest()
+        return hashlib.sha1("|".join((self.file_id, str(self.n), MODEL, KEPT_AS[self.kind])).encode()).hexdigest()
 
     def as_kind(self, kind):
         """This page to be read as another kind: what was kept for it, or nothing yet."""
@@ -178,19 +209,32 @@ class Page:
             d = json.loads(self._kind_file().read_text("utf8"))
             if d["picked"] == picked and d["kind"] in KINDS:
                 self.kind = d["kind"]
+                return
         except (OSError, ValueError, KeyError, TypeError):
-            pass
+            d = {}
+        if picked != "doc" or (KEPT / (self._key() + ".json")).exists():
+            return
+        # Before 1.6.0 pages were read as plain text unless they picked something else. Those come back
+        # just as they were left: typesetting them without being asked would look as if every
+        # correction had gone. "Typeset" above the page still does it.
+        was = d["kind"] if "from" not in d and d.get("picked") == "text" and d.get("kind") in KINDS else "text"
+        old = self.as_kind(was)
+        if old.read and old.older and old.words().strip():
+            self.kind = was
+            self.remember_kind(picked)
 
     def remember_kind(self, picked):
         KEPT.mkdir(parents=True, exist_ok=True)
-        self._kind_file().write_text(json.dumps({"picked": picked, "kind": self.kind}), encoding="utf8")
+        self._kind_file().write_text(json.dumps({"picked": picked, "kind": self.kind, "from": "1.6.0"}),
+                                     encoding="utf8")
 
     def load(self):
         try:
             d = json.loads((KEPT / (self._key() + ".json")).read_text("utf8"))
             table = layouts.clean_table(d["table"]) if self.kind == "table" else None
             self.text, self.note, self.turn = str(d["text"]), str(d["note"]), int(d["turn"]) % 360
-            self.table, self.read = table, True
+            self.table, self.read, self.older = table, True, "from" not in d
+            self._checks_from(d)
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             pass
         return self.read
@@ -205,10 +249,62 @@ class Page:
         os.replace(tmp, f)
 
     def _to_keep(self):
-        d = {"text": self.text, "note": self.note, "turn": self.turn}
+        d = {"text": self.text, "note": self.note, "turn": self.turn, "from": "1.6.0", **self._checks()}
         if self.kind == "table":
             d["table"] = self.table
         return d
+
+    def _checks(self):
+        return {k: getattr(self, k) for k in ("seen", "kept", "review", "runs", "before") if getattr(self, k)}
+
+    def _checks_from(self, d):
+        """Pages kept before 1.6.0 don't have these; anything muddled is left out, never the words."""
+        is_text = lambda x: isinstance(x, list) and all(isinstance(y, str) for y in x)      # noqa: E731
+        self.seen = d["seen"] if is_text(d.get("seen")) else []
+        self.kept = [list(x) for x in d.get("kept") or [] if is_text(x) and len(x) == 2] if isinstance(
+            d.get("kept"), list) else []
+        r = d.get("review") if isinstance(d.get("review"), dict) else {}
+        differ = [x for x in r.get("differ") or [] if isinstance(x, dict) and all(
+            isinstance(x.get(k), str) for k in ("mine", "new", "style"))] if isinstance(r.get("differ"), list) else []
+        self.review = {"added": r["added"] if is_text(r.get("added")) else [], "differ": differ,
+                       "lost": r["lost"] if is_text(r.get("lost")) else [],
+                       "same": r["same"] if isinstance(r.get("same"), int) else 0} if r else {}
+        self.runs = d["runs"] if isinstance(d.get("runs"), int) else 0
+        b = d.get("before")
+        self.before = b if isinstance(b, dict) and isinstance(b.get("text"), str) else None
+
+    # reading again
+    def as_it_is(self):
+        """The page now, to put back if they don't like what a check did."""
+        return json.loads(json.dumps({"text": self.text, "table": self.table, "note": self.note, "seen": self.seen,
+                                      "kept": self.kept, "review": self.review, "runs": self.runs, "read": self.read}))
+
+    def put_back(self):
+        """Undo the last check (or starting over), or redo it: the two change places, so whatever was
+        done to either is never lost. -> was there one?"""
+        b, now = self.before, self.as_it_is()
+        if not b:
+            return False
+        now["redo"] = not b.get("redo")
+        self._checks_from(b)
+        self.text, self.note, self.read = b["text"], str(b.get("note") or ""), True
+        if self.kind == "table":
+            self.table = layouts.clean_table(b["table"]) if isinstance(b.get("table"), dict) else None
+        self.before = now
+        return True
+
+    def lines(self):
+        """What's on the page as lines (rerun.py); not for recipes."""
+        return (rerun.table_lines(self.table) if self.kind == "table" else
+                documents.parse(self.text) if self.kind == "doc" else rerun.text_lines(self.text))
+
+    def set_lines(self, lines):
+        if self.kind == "table":
+            self.table = rerun.lines_table(lines)
+        elif self.kind == "doc":
+            self.text = documents.dump(documents.clean(lines))
+        else:
+            self.text = "\n".join(t for _, t in lines)
 
 
 def _pdf(path):
@@ -219,13 +315,13 @@ def _pdf(path):
         raise HandError(str(ex)) from None
 
 
-def _pdf_page(path, n):
+def _pdf_page(path, n, long_side=LONG_SIDE):
     doc = _pdf(path)
     try:
         page = doc[n]
         try:
             w, h = page.get_size()
-            return page.render(scale=LONG_SIDE / max(w, h, 1)).to_pil().copy()
+            return page.render(scale=long_side / max(w, h, 1)).to_pil().copy()
         finally:
             page.close()
     finally:
@@ -367,30 +463,285 @@ def ask_ai(prompt, image, form, ctx, most):
 
 
 def read_page(page, keep=True):
-    """Read one page: sets its text and note, and (keep) saves them. Trouble with the AI is a HandError."""
+    """Read one page from the start: sets its text and note, and (keep) saves them. Trouble with the AI
+    is a HandError."""
     said, short = ask_ai(PROMPTS[page.kind], _for_ai(page.picture()), FORMS.get(page.kind), *ROOM[page.kind])
     if page.kind == "table":
         table, whole = layouts.table_from(said)
         if not whole and not layouts.has_table(table):
-            raise HandError("The AI couldn't make a table from this page. Try it as writing.")
+            raise HandError("The AI couldn't make a table from this page. Try it as plain text.")
         page.text, page.table, short = "", table, short or not whole
     elif page.kind == "recipe":
         try:
             found = layouts.recipes_from(said)
             page.text = layouts.recipe_text(found)
         except ValueError:
-            raise HandError("The AI couldn't lay out a recipe from this page. Try it as writing.") from None
+            raise HandError("The AI couldn't lay out a recipe from this page. Try it as plain text.") from None
         short = short or repeats(page.text)
+    elif page.kind == "doc":
+        lines, whole = documents.from_ai(said)
+        if not whole and not lines:
+            raise HandError("The AI couldn't typeset this page. Try it as plain text.")
+        page.text = documents.dump(lines)
+        short = short or not whole or repeats(documents.words_of(page.text))
     else:
         page.text = tidy(said)
         short = short or repeats(page.text)
     page.note = CHECK_END if short else "" if page.words().strip() else NONE_FOUND[page.kind]
     if page.kind == "recipe" and not page.note and layouts.only_in_steps(found):
         page.note = CHECK_LIST
-    page.read = True
+    page.seen = sorted(rerun.keys(rerun.recipe_lines(found) if page.kind == "recipe" else page.lines()))
+    page.kept, page.review, page.runs, page.read = [], {}, 0, True
     if keep:
         page.save()
     return page
+
+
+# ---------------------------------------------------------------------------
+# reading a page again: closer, and only ever adding (rerun.py)
+# ---------------------------------------------------------------------------
+def _ink(im, wide):
+    """Where there's ink, on a small copy `wide` dots across: an array of True and False."""
+    import numpy as np
+    small = im.convert("L").resize((wide, max(1, round(im.height * wide / im.width))))
+    a = np.asarray(small, dtype=np.int16)
+    return np.abs(a - int(np.median(a))) > 45
+
+
+def closer_parts(im, count):
+    """The page straightened, without its empty edges, and cut into up to `count` parts, only where
+    there's a clear gap between lines, so no line is ever cut through. -> (the whole picture,
+    [(left, top, right, bottom)])"""
+    import numpy as np
+    from PIL import Image
+    if im.width < 200 or im.height < 200:
+        return im, [(0, 0, im.width, im.height)]
+    # straight lines of print make the sharpest stripes
+    base = im.convert("L").resize((500, max(1, round(im.height * 500 / im.width))))
+    paper = int(np.median(np.asarray(base)))
+    best, angle = 0.0, 0.0
+    for k in range(-8, 9):
+        turned = np.asarray(base.rotate(k / 4, fillcolor=paper, resample=Image.Resampling.BILINEAR), dtype=np.int16)
+        rows = (np.abs(turned - paper) > 45)[15:-15, 15:-15].mean(axis=1)
+        sharp = float(np.diff(rows).var()) * (1.0 if k else 1.05)       # leave it alone unless it clearly helps
+        if sharp > best:
+            best, angle = sharp, k / 4
+    if angle:
+        corner = tuple(int(x) for x in np.median(np.asarray(im.resize((60, 60))).reshape(-1, 3), axis=0))
+        im = im.rotate(angle, fillcolor=corner, resample=Image.Resampling.BICUBIC)
+    ink = _ink(im, 600)
+    high, wide = ink.shape
+    rows, cols = np.flatnonzero(ink.mean(axis=1) > 0.002), np.flatnonzero(ink.mean(axis=0) > 0.002)
+    top, bottom, left, right = 0, high, 0, wide
+    if len(rows) > 4 and len(cols) > 4:
+        edge = round(wide * 0.025)
+        top, bottom = max(0, rows[0] - edge), min(high, rows[-1] + 1 + edge)
+        left, right = max(0, cols[0] - edge), min(wide, cols[-1] + 1 + edge)
+    across = ink[:, left:right].mean(axis=1)
+    cuts, tall = [top], bottom - top
+    for n in range(1, count):
+        want, reach = top + tall * n / count, tall * 0.4 / count
+        gaps, start = [], None
+        for y in range(max(cuts[-1] + 1, round(want - reach)), min(bottom, round(want + reach)) + 1):
+            if y < high and across[y] < 0.002:
+                start = y if start is None else start
+            elif start is not None:
+                gaps.append((y - start, start))
+                start = None
+        if start is not None:
+            gaps.append((min(bottom, round(want + reach)) - start, start))
+        gaps = [g for g in gaps if g[0] >= 4]
+        if gaps:            # the biggest gap (between paragraphs), not too far from where it's wanted
+            size, start = max(gaps, key=lambda g: g[0] * 4 - abs(g[1] + g[0] / 2 - want))
+            cuts.append(start + size // 2)
+    cuts.append(bottom)
+    x, y = im.width / wide, im.height / high
+    return im, [(round(left * x), round(a * y), round(right * x), round(b * y)) for a, b in zip(cuts, cuts[1:]) if b - a > 8]
+
+
+def _part_for_ai(im, how):
+    """A part of a page as big as the AI can take (up to twice its size), as base64; its contrast helped
+    one way or another, so each check sees it a little differently."""
+    from PIL import Image, ImageFilter, ImageOps
+    im = ImageOps.autocontrast(im if how % 2 == 0 else im.convert("L"), cutoff=1).convert("RGB")
+    w, h = im.size
+    scale = min(2.0, LONG_SIDE / max(w, h), (MAX_PIXELS / (w * h)) ** 0.5)
+    if abs(scale - 1) > 0.01:
+        im = im.resize((max(1, round(w * scale)), max(1, round(h * scale))), Image.Resampling.LANCZOS)
+    if how % 2:
+        im = im.filter(ImageFilter.UnsharpMask(2, 60, 3))
+    buf = io.BytesIO()
+    im.save(buf, "PNG")
+    return base64.b64encode(buf.getvalue()).decode()
+
+
+def look_closer(page, say=lambda f, m: None, stop=lambda: False):
+    """Read the page another way: zoomed in, a part at a time (more parts each check). A recipe or a
+    table is read in one piece. -> (the reading: lines, a table or recipes; whole: is all of it there?)"""
+    parts = {0: 2, 1: 3, 2: 4}[page.runs % 3] if page.kind in ("doc", "text") else 1
+    im, boxes = closer_parts(page.picture(closer=True), parts)
+    lines, whole = [], True
+    for n, (left, top, right, bottom) in enumerate(boxes):
+        if stop():
+            raise Stopped()
+        say(n / len(boxes), f"part {n + 1} of {len(boxes)}" if len(boxes) > 1 else "")
+        img = _part_for_ai(im.crop((left, top, right, bottom)), page.runs)
+        said, short = ask_ai(PROMPTS[page.kind] + (documents.PART if len(boxes) > 1 else ""), img,
+                             FORMS.get(page.kind), *ROOM[page.kind])
+        if page.kind == "table":
+            table, done = layouts.table_from(said)
+            return table, done and not short
+        if page.kind == "recipe":
+            try:
+                return layouts.recipes_from(said), not short
+            except ValueError:
+                raise HandError("The AI couldn't check this page. What's there hasn't changed.") from None
+        if page.kind == "text":
+            got, done = [("p", ln) for ln in tidy(said).split("\n") if ln.strip()], True
+        else:
+            got, done = documents.from_ai(said)
+            for k, (style, words) in enumerate(got):
+                box, what = documents.box_of(words) if style == "pic" else (None, "")
+                if box:             # its place on the part -> on the whole page
+                    x = [(left + v * (right - left) / 1000) * 1000 / im.width for v in (box[0], box[2])]
+                    y = [(top + v * (bottom - top) / 1000) * 1000 / im.height for v in (box[1], box[3])]
+                    got[k] = ("pic", ",".join(str(round(v)) for v in (x[0], y[0], x[1], y[1])) + "\t" + what)
+        if repeats("\n".join(t for _, t in got)):
+            whole = False           # going round in circles: none of this part can be trusted
+            continue
+        whole = whole and done and not short
+        if lines and got and lines[-1][0] in documents.ROWS and got[0][0] == "t1" and \
+                lines[-1][1].count("\t") == got[0][1].count("\t"):
+            got[0] = ("tr", got[0][1])      # a table cut between two rows is one table
+        lines += got
+    return lines, whole
+
+
+def take_in(page, reading, whole=True):
+    """A copy of the page with a new reading added to it: what's there stays (rerun.py). The page itself
+    doesn't change."""
+    import copy
+    new = copy.copy(page)
+    if page.kind == "recipe":
+        found, m = rerun.merge_recipes(layouts.parse_recipes(page.text), reading, page.seen, page.kept, whole)
+        # its own layout is only touched when there's something new to put in it
+        new.text = layouts.recipe_text(found) if m.added else page.text
+        lines = rerun.recipe_lines(reading)
+    else:
+        lines = rerun.table_lines(reading) if page.kind == "table" else list(reading)
+        m = rerun.merge(page.lines() if page.words().strip() else [], lines, page.seen, page.kept, whole)
+        if m.added:
+            new.set_lines(m.lines)
+    was = page.review or {"added": [], "differ": [], "lost": [], "same": 0}
+    asked, differ = set(), []
+    for d in [*m.differ, *was["differ"]]:       # what they haven't chosen between yet is still asked
+        k = tuple(rerun.choice(d))
+        if k not in asked:
+            asked.add(k)
+            differ.append(d)
+    new.review = {"added": list(dict.fromkeys([*was["added"], *m.added])), "differ": differ, "lost": m.lost, "same": m.same}
+    new.seen = sorted(set(page.seen) | rerun.keys(lines))
+    new.kept, new.runs, new.before, new.read = [list(x) for x in page.kept], page.runs + 1, page.as_it_is(), True
+    if new.words().strip():
+        new.note = "" if page.note in EMPTY or (page.note == CHECK_END and whole) else page.note
+        if page.kind == "recipe" and not page.note:
+            new.note = CHECK_LIST if layouts.only_in_steps(layouts.parse_recipes(new.text)) else ""
+    else:
+        new.note = NONE_FOUND[page.kind]
+    return new
+
+
+def check_page(page, say=lambda f, m: None, stop=lambda: False):
+    """Read a page again and add to it. -> a changed copy. The page itself doesn't change."""
+    return take_in(page, *look_closer(page, say, stop))
+
+
+def choose(page, n, use):
+    """They've chosen on difference `n`: the new reading (use) or theirs. It's never asked again.
+    -> False if their line has changed since, so nothing was replaced."""
+    d = page.review["differ"].pop(n)
+    mine, new = rerun.choice(d)
+    page.kept += [x for x in ([mine, new], [new, mine]) if x not in page.kept]
+    if not use:
+        if not d["mine"] and new not in page.seen:
+            page.seen = sorted([*page.seen, new])       # not wanted: never added
+        return True
+    if page.kind == "recipe":
+        found = layouts.parse_recipes(page.text)
+        done = _choose_in_recipes(found, d)
+        if done:
+            page.text = layouts.recipe_text(found)
+        return done
+    lines = page.lines()
+    if d["mine"]:
+        k = next((k for k, (_, t) in enumerate(lines) if t == d["mine"]), None)
+        if k is None:
+            return False
+        lines[k] = (lines[k][0], d["new"])
+    else:
+        k = next((k for k, (_, t) in enumerate(lines) if t == d.get("after")), len(lines) - 1)
+        lines.insert(k + 1, (d["style"], d["new"]))
+    page.set_lines(lines)
+    return True
+
+
+def _choose_in_recipes(found, d):
+    part = d["style"]
+    for r in found:
+        if part in ("title", "from", "makes", "link") and r[part] == d["mine"]:
+            r[part] = d["new"]
+            return True
+        if part == "ingredients":
+            rows = ["\t".join(x) for x in r["ingredients"]]
+            at = d["mine"] if d["mine"] else d.get("after")
+            if at in rows:
+                k, new = rows.index(at), tuple((d["new"].split("\t") + [""])[:2])
+                r["ingredients"][k:k + 1] = [new] if d["mine"] else [r["ingredients"][k], new]
+                return True
+        if part in ("steps", "notes"):
+            rows = r["steps"] if part == "steps" else r["notes"].split("\n")
+            at = d["mine"] if d["mine"] else d.get("after")
+            if at in rows:
+                k = rows.index(at)
+                rows[k:k + 1] = [d["new"]] if d["mine"] else [at, d["new"]]
+                if part == "notes":
+                    r["notes"] = "\n".join(rows)
+                return True
+    return False
+
+
+def choose_lost(page, n, keep):
+    """They've chosen on a line the last check didn't find: keep it (never asked again) or take it out.
+    -> False if it isn't there any more."""
+    text = page.review["lost"].pop(n)
+    if keep:
+        page.kept += [x for x in rerun.lost_choice(text) if x not in page.kept]
+        return True
+    if page.kind == "recipe":
+        found = layouts.parse_recipes(page.text)
+        for r in found:
+            rows, notes = ["\t".join(x) for x in r["ingredients"]], r["notes"].split("\n")
+            if text in rows:
+                del r["ingredients"][rows.index(text)]
+            elif text in r["steps"]:
+                r["steps"].remove(text)
+            elif text in notes:
+                notes.remove(text)
+                r["notes"] = "\n".join(notes)
+            else:
+                continue
+            page.text = layouts.recipe_text([x for x in found if layouts.has_recipe(x)])
+            return True
+        return False
+    lines = page.lines()
+    k = next((k for k, (_, t) in enumerate(lines) if t == text), None)
+    if k is None:
+        return False
+    if page.kind == "doc" and lines[k][0] in ("th", "t1") and k + 1 < len(lines) and lines[k + 1][0] == "tr":
+        lines[k + 1] = ("t1", lines[k + 1][1])          # the next row starts the table now
+    del lines[k]
+    page.set_lines(lines)
+    return True
 
 
 def _left(sec):
@@ -440,13 +791,16 @@ def all_text(pages, tabs=False):
     return layouts.all_text(pages, tabs)
 
 
+SAVED_AS = {".txt": " (plain text)", ".xlsx": " (spreadsheet)", ".docx": " (typeset)"}
+
+
 def out_name(pages, ending=".txt"):
     if pages[0].web:            # named after the recipe, in letters Windows allows
         first = next((what["title"] for kind, what, _ in layouts.together(pages) if kind == "recipe"), "")
         name = "".join(" " if c in '<>:"/\\|?*' or ord(c) < 32 else c for c in first)
         name = " ".join(name.split())[:80].strip(" .") or "Recipe"
         return (f"{name} and more" if len(layouts.together(pages)) > 1 else name) + ending
-    return Path(pages[0].path).stem + (" (spreadsheet)" if ending == ".xlsx" else " (plain text)") + ending
+    return Path(pages[0].path).stem + SAVED_AS[ending] + ending
 
 
 def _ready_to_save(pages, out, ending):
@@ -469,3 +823,10 @@ def write_sheet(pages, out):
     """Save as an Excel file: a sheet for each table and recipe, and for each page of writing."""
     out = _ready_to_save(pages, out, ".xlsx")
     return layouts.write_xlsx(out, layouts.sheets(pages))
+
+
+def write_word(pages, out):
+    """Save as a Word document, typeset, with its tables, charts and pictures. -> (the file, how many
+    pictures couldn't be put in)"""
+    import wordfile
+    return wordfile.write_docx(_ready_to_save(pages, out, ".docx"), layouts.together(pages))

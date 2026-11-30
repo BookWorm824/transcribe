@@ -1,10 +1,13 @@
 # Transcribe
 
-A Windows app that reads handwriting, recipes and tables. Reading handwriting happens on your own
-computer, and your pages aren't sent anywhere.
+A Windows app that reads scanned pages, printed and handwritten, and typesets them. Reading happens on
+your own computer, and your pages aren't sent anywhere.
 
-- **Handwriting:** types out letters, diaries and notes, cursive too, from photos, scans and PDFs. You
-  check each page beside its picture, then save it as plain text.
+- **Text and handwriting:** typesets reports, letters, forms and notes, cursive too, from photos, scans
+  and PDFs, with their headings, lists, tables and footnotes. Charts and pictures are cut from the scan.
+  Correct anything, then save it for Word or Excel, or as plain text.
+- **Check again:** reads a page again, closer. It only adds what was missed, in green, and never replaces
+  what you have. If something looks different, you choose. Undo takes the check back.
 - **Recipes:** import a PDF or photos, scan one, or paste a web link, and get one clear recipe with its ingredients
   and steps. You can print just the recipe, or save it as text or for Excel. For a web link, Transcribe
   only opens the link you give it.

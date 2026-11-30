@@ -390,12 +390,13 @@ class WebPage(hand.Page):
             d = json.loads((hand.KEPT / (self._key() + ".json")).read_text("utf8"))
             self.text, self.note, self.source = str(d["text"]), str(d["note"]), str(d["source"])
             self.read = True
+            self._checks_from(d)
         except (OSError, ValueError, KeyError, TypeError):
             pass
         return self.read
 
     def _to_keep(self):
-        return {"text": self.text, "note": self.note, "turn": 0, "source": self.source}
+        return {"text": self.text, "note": self.note, "turn": 0, "source": self.source, **self._checks()}
 
     def fetch(self):
         """Open the link (pasted words need nothing). -> recipes copied from the page, if it has them"""
@@ -417,6 +418,8 @@ class WebPage(hand.Page):
         for r in recipes:
             r["link"] = r.get("link") or self.link
         self.text, self.note, self.read = layouts.recipe_text(recipes), note, True
+        self.seen = sorted(hand.rerun.keys(hand.rerun.recipe_lines(recipes)))
+        self.kept, self.review, self.runs = [], {}, 0
         if keep:
             self.save()
         return self
@@ -459,3 +462,14 @@ def read_one(page, saying=lambda: None, stop=lambda: False, get_ai=None, keep=Tr
     if stop():
         raise hand.Stopped()
     return page.use(recipes, note, keep)
+
+
+def check_one(page, saying=lambda: None, stop=lambda: False, get_ai=None):
+    """Get a recipe again and add to it (hand.take_in): nothing there is lost. -> a changed copy."""
+    import copy
+    if not page.read or not page.text.strip():
+        return read_one(copy.copy(page), saying, stop, get_ai, keep=False)
+    fresh = read_one(copy.copy(page), saying, stop, get_ai, keep=False)
+    new = hand.take_in(page, layouts.parse_recipes(fresh.text))
+    new.source = fresh.source
+    return new
