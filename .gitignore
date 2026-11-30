@@ -1,0 +1,6 @@
+venv/
+__pycache__/
+*.pyc
+update_error.txt
+*.zip
+*SECRET*

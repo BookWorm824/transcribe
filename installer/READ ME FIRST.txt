@@ -1,0 +1,93 @@
+Transcribe
+==========
+
+Reads handwriting (cursive too) from photos, scans and PDFs, and types it out. It can also lay
+out recipes, save recipes from websites, and turn tables into rows and columns for Excel.
+
+
+INSTALL (one time; the computer needs to be on the internet)
+1. Right-click the zip file and choose Properties. If there is an "Unblock" box at the bottom,
+   tick it, then click OK. Right-click the zip again, choose "Extract All", and open the
+   extracted folder.
+2. Double-click "Install Transcribe".
+   - If Windows says "Windows protected your PC", click "More info", then "Run anyway".
+     (It says that about any program that isn't from a big company.)
+3. It takes a few minutes, then opens Transcribe. After that, open it from the icon on your
+   Desktop.
+4. The first time you read handwriting, Transcribe asks before it gets the AI. That is one
+   download of about 6 GB, plus Ollama (the free program that runs the AI) if the computer
+   doesn't have it. Computers that already have them skip this.
+
+It needs Windows 10 or 11 and about 10 GB of free space. It works best with an NVIDIA graphics
+card with 8 GB of memory. Without one, each page can take much longer.
+
+
+USING IT
+1. For letters, notes or tables, go to Read handwriting, pick Writing or Tables, then click
+   "Choose pages...". For recipes, go to Recipes and click "Import a recipe...". Pick your
+   photos, scans or PDF. Hold Ctrl to pick more than one. A PDF with many pages is read page
+   by page.
+2. Wait while it reads. The first page takes longest.
+3. Check each page. Writing shows the picture on the left, and tables show it above. Recipes
+   fill the page, so click "Show the picture" to check one. Click in the words to fix them. [?] marks a word the AI couldn't read.
+   Always check names, dates and numbers. The AI can guess wrong without marking it, and
+   sometimes it corrects the writer's spelling.
+   If one page is something else (a letter in with the recipes), click Writing, Recipes or
+   Tables above it. Each one is kept, so you can change back.
+4. Click "Save as text..." for one plain text file that opens in Notepad or Word, or "Save for
+   Excel..." when there are recipes or tables.
+
+
+RECIPES
+- In the Recipes section, click "Import a recipe..." for a PDF, photos or scans, or "Paste a
+  link..." for a web link (URL), to see the recipe laid out. It can be handwritten or printed.
+- Each recipe gets its title, who it's from, how much it makes, ingredients, steps and notes,
+  but only what's written on the page.
+- Click "Print this page" to print just the recipe, with your changes, on your default printer.
+  Transcribe shows which printer that is. To change it, open Windows Settings, go to Bluetooth &
+  devices, then Printers & scanners. If it's "Microsoft Print to PDF", Windows asks where to
+  save a PDF instead of printing on paper.
+- Press Tab between an amount and its ingredient. Keep the lines that say Ingredients, Steps
+  and Notes. A line of dashes goes between two recipes.
+- If a recipe is written as sentences, the ingredients list may be missing some. All the
+  sentences go in the steps, so check the list against the picture.
+- If the next page has no title, it's joined to the recipe before it, like the back of a card.
+  So if a recipe's title is missing, type it in.
+
+
+RECIPES FROM A WEBSITE
+1. In the Recipes section, click "Paste a link...". Paste the recipe's web link (URL), or several with
+   each link on its own line. Then click "Get the recipe".
+2. Many recipe websites have the recipe ready for programs to copy, so it only takes a few
+   seconds and the AI isn't needed. If not, the AI on your computer finds the recipe in the
+   page's words, and Transcribe warns you about anything that isn't word for word.
+3. Click in the recipe to change anything, then save it. Its link is saved with it. Click
+   "Open the web page" to see the original.
+- Some websites don't let other programs in. If so, copy the recipe's words from your browser
+  and paste them in instead of the link. Nothing is sent when you paste words.
+- Recipes belong to the people who wrote them. Save them for your own cooking, and don't post
+  or sell them as yours.
+
+
+TABLES
+- Check that every box is in the right column, especially next to empty boxes.
+- Click in a box, then use the buttons to add or remove a row or column there.
+- If the next page has the same headings, or has the same number of columns but no headings
+  or title, it's joined to the table before it, like an account book. Give a page its own
+  title to keep it apart.
+- In Excel, each table and recipe gets its own sheet. Plain numbers and dollar amounts can be
+  added up. Dates and fractions stay just as they were written.
+
+
+GOOD TO KNOW
+- Reading handwriting happens on your computer. The pages aren't sent anywhere. For a recipe
+  from a website, Transcribe only opens the link you give it.
+- Your photos, scans and PDFs are never changed.
+- Your corrections are kept. Choose the same pages again and they come straight back.
+- If a picture is sideways, click "Turn". If the words look wrong, click "Read this page again".
+- iPhone photos (HEIC) may need to be saved as JPG first.
+- Transcribe can also check an ebook or make a clean copy, like CleanRead. It is a separate
+  program, so it never changes CleanRead.
+- Transcribe checks for updates each time it opens, like the other apps. You can also click
+  "Check for updates". Your corrections stay. It only installs updates that carry its maker's
+  seal, and if you're offline it just opens as it is.
