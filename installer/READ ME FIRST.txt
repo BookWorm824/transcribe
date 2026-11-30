@@ -39,8 +39,16 @@ USING IT
 
 
 RECIPES
-- In the Recipes section, click "Import a recipe..." for a PDF, photos or scans, or "Paste a
-  link..." for a web link (URL), to see the recipe laid out. It can be handwritten or printed.
+- In the Recipes section, click "Import a recipe..." for a PDF, photos or scans, "Paste a
+  link..." for a web link (URL), or "Scan a recipe", to see the recipe laid out. It can be
+  handwritten or printed.
+- To scan, put the recipe in your scanner, then click "Scan a recipe". It's also beside "Print
+  this page": the recipe you have open stays, and the new one is added after it. If there's
+  paper in the feeder, Transcribe scans all of it. Otherwise it scans the glass. The scans are
+  saved as pictures in Documents, in "Transcribe scans".
+- Transcribe uses your PC's scanner. If there's more than one, it asks which one the first time.
+  Click "Change scanner" on a recipe's page to choose another. The scanner must be set up in
+  Windows: open Windows Settings, go to Bluetooth & devices, then Printers & scanners.
 - Each recipe gets its title, who it's from, how much it makes, ingredients, steps and notes,
   but only what's written on the page.
 - Click "Print this page" to print just the recipe, with your changes, on your default printer.

@@ -29,6 +29,7 @@ import handwriting as hand  # noqa: E402
 import tablebox  # noqa: E402
 import webrecipe as web  # noqa: E402
 import printrecipe  # noqa: E402
+import scanrecipe  # noqa: E402
 import freezes  # noqa: E402  (noticing a freeze or a crash, shared with CleanListen)
 
 
@@ -212,6 +213,7 @@ class App(tk.Tk):
         self.page = None
         self.hand_pages, self.hand_n, self.hand_box, self.hand_again = [], 0, None, False
         self.web_text, self.web_busy, self.web_box = "", False, None    # what they pasted; getting it now?
+        self.hand_before = []           # the pages open when a scan was started: it's added after them
         self.hand_beside = False        # a recipe's picture: hidden until they ask for it
         self.hand_grid, self.hand_picked = None, "text"      # a table's boxes; what they're read as
         self._hand_im, self._hand_tok, self._hand_photo = None, None, None
@@ -527,8 +529,8 @@ class App(tk.Tk):
         words = tk.Frame(drop.body, bg=SOFT)
         words.pack(side="left", fill="x", expand=True, padx=(X(16), X(12)))
         tk.Label(words, text="Recipes", bg=SOFT, fg=INK, font=(HEAD, 13), anchor="w").pack(anchor="w")
-        tk.Label(words, text="Import a PDF or photos, or paste a web link (URL), to see the recipe with its "
-                 "ingredients and steps laid out. Handwritten or printed.", bg=SOFT, fg=MUTED, font=(FONT, 9),
+        tk.Label(words, text="Import a PDF or photos, paste a web link (URL), or scan one, to see the recipe "
+                 "with its ingredients and steps laid out. Handwritten or printed.", bg=SOFT, fg=MUTED, font=(FONT, 9),
                  anchor="w", wraplength=X(245), justify="left").pack(anchor="w", pady=(X(2), 0))
         btns = tk.Frame(drop.body, bg=SOFT)
         btns.pack(side="right", before=words)
@@ -538,6 +540,8 @@ class App(tk.Tk):
         # a recipe from the internet (1.2.0; the owner, 2026-11-29: "can they send a url to transcribe")
         self.web_btn = look.Pill(btns, "Paste a link\u2026", self.show_web, kind="secondary", size=11, pad=(18, 8))
         self.web_btn.pack(pady=(X(8), 0))
+        self.scan_btn = look.Pill(btns, "Scan a recipe", self.start_scan, kind="secondary", size=11, pad=(18, 8))
+        self.scan_btn.pack(pady=(X(8), 0))
         tk.Label(sp.pane(1), text="Or check or clean a book", bg=BG, fg=MUTED, font=(HEAD, 10),
                  anchor="w").pack(anchor="w", pady=(X(16), X(6)))
         drop = look.Card(sp.pane(1), fill=CARD, edge=LINE, radius=16, pad=(20, 14))
@@ -875,7 +879,7 @@ class App(tk.Tk):
         if self.web_busy:               # back to the links they pasted
             self.show_web()
             return
-        self.show_setup()
+        self._hand_return()
 
     def _send(self, job, msg):
         """A message from job number `job`; _handle drops it if that job was cancelled."""
@@ -1016,8 +1020,15 @@ class App(tk.Tk):
             messagebox.showerror(f"{APP} couldn't get the recipe", msg[1])
         elif kind == "hand_done":
             self.web_busy = False
-            self.hand_pages, self.hand_saved = msg[1], None
-            self.show_hand(0)
+            before, self.hand_before = self.hand_before, []
+            self.hand_pages, self.hand_saved = before + msg[1], None
+            self.show_hand(len(before))
+        elif kind == "scan_choose":
+            self.show_scanners(msg[1])
+        elif kind == "scanned_files":
+            self.start_hand(msg[1], kind="recipe", before=self.hand_before)
+            if msg[2]:
+                messagebox.showinfo(APP, f"{msg[2]}\n\nThe pages already scanned are kept.")
         elif kind == "hand_page":
             self._hand_read_again_done(msg[1], msg[2], msg[3])
         elif kind == "hand_pic":
@@ -1049,7 +1060,7 @@ class App(tk.Tk):
                 except OSError:
                     pass
             messagebox.showerror(f"{APP} ran into a problem", msg[1])
-            self.show_setup()
+            self._hand_return()
 
     # ---------- page 2a: the content report ----------
     def show_report(self, keep_place=False):
@@ -1970,11 +1981,83 @@ class App(tk.Tk):
     def _hand_card_says(self):
         self.hand_says.config(text=HAND_CARD[self.hand_kind.get()])
 
-    def start_hand(self, files, get_ai=False, kind=None):
-        """get_ai: they said yes to getting the AI that reads handwriting. kind: what to read the
-        pages as (else what's picked on the start page)."""
+    def _hand_return(self):
+        """After Cancel or trouble: to the pages that were open when a scan was started, else the start."""
+        before, self.hand_before = self.hand_before, []
+        if before:
+            self.hand_pages = before
+            self.show_hand(self.hand_n)
+        else:
+            self.show_setup()
+
+    # ---------- scanning a recipe ----------
+    def start_scan(self, here=False, ask=False):
+        """Scan with the PC's scanner, then read it as a recipe. here: from a recipe page, whose pages
+        stay, with the scan added after them. ask: choose the scanner again."""
+        self._hand_keep()
+        self._scan_with(None, list(self.hand_pages) if here else [], ask)
+
+    def _scan_with(self, scanner, before, ask=False):
         self._save_opts()
         self.hand_again = self.web_busy = False
+        self.hand_before = before
+        self.show_working("Scanning a recipe\u2026", "Transcribe scans what's in the scanner, then the AI on this PC "
+                          "reads it. Nothing is sent anywhere. If there's paper in the feeder, it scans all of it. "
+                          "Scans are saved in Documents, in \u201cTranscribe scans\u201d.",
+                          name=scanner["name"] if scanner else "Your scanner")
+        self.pause_btn.pack_forget()            # a scanner can't be paused
+        threading.Thread(target=self._scan_thread, args=(self.job, scanner, ask), daemon=True).start()
+
+    def _scan_thread(self, job, scanner, ask):
+        send = lambda msg: self._send(job, msg)   # noqa: E731
+        stop = lambda: self.job != job            # noqa: E731
+        with freezes.awake():
+            try:
+                send(("progress", 0.03, "Looking for the scanner\u2026"))
+                if scanner is None:
+                    found = scanrecipe.scanners(stop)
+                    if ask and len(found) > 1:
+                        raise scanrecipe.NeedChoice(found)
+                    scanner = scanrecipe.choose(found, self.settings.get("scanner") or "")
+                send(("named", scanner["name"]))
+                files, trouble = scanrecipe.scan(scanner, Path(documents()) / "Transcribe scans",
+                                                 lambda f, m: send(("progress", f, m)), stop)
+                send(("scanned_files", files, trouble))
+            except hand.Stopped:
+                pass
+            except scanrecipe.NeedChoice as ex:
+                send(("scan_choose", ex.found))
+            except hand.HandError as ex:
+                send(("error", str(ex), ""))
+            except Exception:
+                send(("error", scanrecipe.TROUBLE, traceback.format_exc()))
+
+    def show_scanners(self, found):
+        """Which scanner? Asked once: Windows has no default scanner, as it has a default printer."""
+        before = self.hand_before
+        X = self._px
+        p = self._new_page("Which scanner?", "This PC has more than one. Choose the one to scan with now. Transcribe "
+                           "uses it from now on, and you can change it on a recipe's page.")
+        ttk.Button(self.footer, text="Cancel", style="Plain.TButton",
+                   command=self._hand_return).pack(side="left")
+        self.scanner_btns = []
+
+        def use(scanner):
+            self.settings["scanner"] = scanner["id"]
+            save_settings(self.settings)
+            self._scan_with(scanner, before)
+        for s in found:
+            b = ttk.Button(p, text=CL.short(s["name"], 60), style="Plain.TButton", command=lambda s=s: use(s))
+            b.pack(anchor="w", pady=(X(6), X(4)))
+            self.scanner_btns.append(b)
+
+    def start_hand(self, files, get_ai=False, kind=None, before=()):
+        """get_ai: they said yes to getting the AI that reads handwriting. kind: what to read the
+        pages as (else what's picked on the start page). before: pages already open, which these are
+        added after."""
+        self._save_opts()
+        self.hand_again = self.web_busy = False
+        self.hand_before = list(before)
         kind = self.hand_picked = kind or self.hand_kind.get()
         name = Path(files[0]).name + (f" and {len(files) - 1} more" if len(files) > 1 else "")
         self.show_working({"recipe": "Reading the recipes\u2026", "table": "Reading the tables\u2026"}.get(
@@ -2007,9 +2090,9 @@ class App(tk.Tk):
         if messagebox.askyesno(APP, "Reading handwriting needs an AI on this PC that isn't here yet. It's a "
                                f"one-time download of about {hand.MODEL_GB:.0f} GB (and Ollama, the free "
                                "program that runs it, if this PC doesn't have it).\n\nGet it now?"):
-            self.start_hand(files, get_ai=True, kind=self.hand_picked)
+            self.start_hand(files, get_ai=True, kind=self.hand_picked, before=self.hand_before)
         else:
-            self.show_setup()
+            self._hand_return()
 
     def show_hand(self, n=0):
         """The checking page: the picture on the left, its words on the right to correct. A recipe has
@@ -2064,9 +2147,12 @@ class App(tk.Tk):
         self.hand_copy = action("copy", "Copy all", self._hand_copy)
         if kind == "recipe":            # just the recipe, on the default printer (the owner, 2026-11-30)
             action("print", "Print this page", self._hand_print)
+            action("scan", "Scan a recipe", lambda: self.start_scan(here=True))    # beside it (2026-11-30)
         if not sheet:                   # checking or cleaning is for a book's words
             action("book", "Check or clean it", self._hand_to_book)
-        ttk.Button(f, text="Back to start", style="Plain.TButton", command=self.reset).pack(side="left")
+        back = ttk.Button(f, text="Back to start", style="Plain.TButton", command=self.reset)
+        back.pack(side="left")
+        self._hand_fit(f, back)
         self.hand_saved_lbl = tk.Label(p, text="", bg=BG, fg=ACCENT, font=(FONT, 9), cursor="hand2",
                                        anchor="w", justify="left", wraplength=F.wrap(740))
         self.hand_saved_lbl.pack(side="bottom", fill="x")
@@ -2097,7 +2183,7 @@ class App(tk.Tk):
             small(tools, "Turn", self._hand_turn)
             small(tools, "Bigger", lambda: self._hand_size(1.25))
             small(tools, "Smaller", lambda: self._hand_size(0.8))
-        if page.web:                    # on the line above, so the recipe has more room
+        if page.web and self.text_size == "Normal":     # on the line above, so the recipe has more room
             tools = tk.Frame(bar, bg=BG)
             tools.pack(side="right")
         else:
@@ -2108,6 +2194,8 @@ class App(tk.Tk):
         elif kind == "recipe" and not page.web:
             small(tools, "Show the picture" if alone else "Hide the picture", self._hand_beside)
         small(tools, "Get this recipe again" if page.web else "Read this page again", self._hand_read_again)
+        if kind == "recipe" and self.settings.get("scanner"):   # only when there was one to choose
+            small(tools, "Change scanner", lambda: self.start_scan(here=True, ask=True))
         if table:
             small(tools, "Add row", lambda: self.hand_grid.add_row())
             small(tools, "Add column", lambda: self.hand_grid.add_column())
@@ -2171,6 +2259,26 @@ class App(tk.Tk):
             self._hand_im, self._hand_tok = None, None      # no picture: one still opening isn't wanted
         else:
             self._hand_picture()
+
+    def _hand_fit(self, footer, back):
+        """With bigger text the buttons at the bottom don't fit on one line in the smallest window: then
+        Scan a recipe and Print this page go together on a line of their own above the rest."""
+        X, btns = self._px, self.hand_save_btns
+        self.update_idletasks()
+        need = back.winfo_reqwidth() + sum(b.winfo_reqwidth() + X(10) for b in btns.values())
+        if "print" not in btns or need <= self.minsize()[0] - 2 * X(34) - X(12):
+            return
+        for b in (back, *btns.values()):
+            b.pack_forget()
+        row = tk.Frame(footer, bg=BG)
+        row.pack(side="top", fill="x", pady=(0, X(8)))
+        for key, b in btns.items():
+            if key in ("print", "scan"):
+                b.pack(in_=row, side="right", padx=(X(10), 0))
+                b.lift()
+            else:
+                b.pack(side="right", padx=(X(10), 0))
+        back.pack(side="left")
 
     def _hand_marks(self):
         """Yellow on every [?], and the note above when there's something to check on this page."""
@@ -2586,6 +2694,7 @@ class App(tk.Tk):
                           self._web_says(pages),
                           name=pages[0].label if len(pages) == 1 else f"{len(pages)} recipes")
         self.web_busy, self.hand_again = True, False
+        self.hand_before = []
         threading.Thread(target=self._web_thread, args=(self.job, pages, get_ai), daemon=True).start()
 
     def _web_thread(self, job, pages, get_ai):

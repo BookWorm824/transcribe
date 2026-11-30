@@ -322,7 +322,8 @@ def together(pages):
         elif page.kind == "recipe":
             got = parse_recipes(page.text)
             if got:
-                if prev == "recipe" and not got[0]["title"] and page.joins:
+                if (prev == "recipe" and not got[0]["title"] and page.joins
+                        and not getattr(out[-1][2], "web", False)):    # a website's recipe has no back
                     old, more = out[-1][1], got.pop(0)
                     for k in ("from", "makes", "link"):
                         if more[k] and old[k] and more[k] != old[k]:

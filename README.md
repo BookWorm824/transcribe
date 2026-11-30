@@ -5,7 +5,7 @@ computer, and your pages aren't sent anywhere.
 
 - **Handwriting:** types out letters, diaries and notes, cursive too, from photos, scans and PDFs. You
   check each page beside its picture, then save it as plain text.
-- **Recipes:** import a PDF or photos, or paste a web link, and get one clear recipe with its ingredients
+- **Recipes:** import a PDF or photos, scan one, or paste a web link, and get one clear recipe with its ingredients
   and steps. You can print just the recipe, or save it as text or for Excel. For a web link, Transcribe
   only opens the link you give it.
 - **Tables:** turns account books, family records and lists into rows and columns for Excel.
