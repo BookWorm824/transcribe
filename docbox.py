@@ -15,7 +15,7 @@ import tablebox
 
 DOT = "•  "
 # size, bold, italic, colour, and other looks for each style; the sizes are for a page with the whole
-# width, at the usual size
+# width, at pagefonts.DRAWN_AT
 LOOK = {"title": (22, True, False, "ink", {"justify": "center", "spacing3": 8}),
         "h1": (16, True, False, "accent", {"spacing1": 12, "spacing3": 4}),
         "h2": (13, True, False, "ink", {"spacing1": 8, "spacing3": 3}),
@@ -106,7 +106,7 @@ class DocBox(tk.Frame):
     def _set_fonts(self, font=None, size=None):
         t, look, px = self.text, self.look, self.px
         family, size = pagefonts.chosen(font, size)
-        k = size / pagefonts.SIZE
+        k = size / pagefonts.DRAWN_AT
         colours = {"ink": look["ink"], "muted": look["muted"], "accent": look["accent"], "hand": look["hand"],
                    "stamp": look["stamp"]}
         t.configure(font=(family, max(6, round((12 - self.smaller) * k))))

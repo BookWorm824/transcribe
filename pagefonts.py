@@ -19,7 +19,10 @@ FONTS = {
     "Trebuchet MS": ("trebuc.ttf", "trebucbd.ttf", "trebucit.ttf", "trebucbi.ttf"),
     "Comic Sans MS": ("comic.ttf", "comicbd.ttf", "comici.ttf", "comicz.ttf"),
     "Courier New": ("cour.ttf", "courbd.ttf", "couri.ttf", "courbi.ttf")}
-FONT, SIZE = "Georgia", 11          # what a page has until they choose. The size is the normal text's.
+# what a page has until they choose. The size is the normal text's (the owner, 2026-11-30: "make default
+# text size 14 on save page")
+FONT, SIZE = "Georgia", 14
+DRAWN_AT = 11       # the size every style's own size was worked out for: others grow or shrink from it
 SIZES = (8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 24, 28)
 
 

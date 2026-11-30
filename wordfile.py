@@ -126,7 +126,7 @@ def _drawing(n, wide, high, what):
 
 
 def _styles(font, size):
-    k = size / pagefonts.SIZE
+    k = size / pagefonts.DRAWN_AT
     resize = lambda look: re.sub(r'(<w:sz w:val=")(\d+)', lambda m: m[1] + str(round(int(m[2]) * k)), look)         # noqa: E731
     out = [f'{TOP}<w:styles xmlns:w="{W}"><w:docDefaults><w:rPrDefault><w:rPr>'
            '<w:rFonts w:ascii="@font" w:hAnsi="@font" w:eastAsia="@font" w:cs="@font"/><w:sz w:val="22"/>'

@@ -193,7 +193,7 @@ def test_it_goes_to_the_default_printer_and_never_prints_half(monkeypatch):
 def test_amounts_in_two_columns_stay_on_one_line():
     amounts = ["2", "1/2 cup plus 1/3 cup", "1/4 teaspoon", "Two 28-ounce cans", "1 teaspoon", "8 ounces"]
     let = P.Letters(300)
-    for size in P.SIZES:
+    for size in P.TWO_COLUMNS:
         each = (2100 - size * 2 * 300 / 72) / 2
         lines = P._ingredients([(a, "olive oil") for a in amounts], size, each, let, 0.56)
         assert [parts[0][1] for parts, _ in lines] == amounts and not any(more for _, more in lines)

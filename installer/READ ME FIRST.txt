@@ -53,8 +53,8 @@ FONT, SIZE AND BOLD
 - The size is for normal words. Titles and headings get bigger or smaller with it. In a PDF,
   a table that doesn't fit across the page gets smaller letters.
 - Your choices are for every page, and they're kept for next time. The usual ones are Georgia
-  and 11. With those, a printed recipe picks its own look and size, to fit on one page if it
-  can.
+  and 14. With Georgia, a printed recipe has its own look. At 14, it only prints smaller when
+  that makes it fit on one page. It prints at exactly any other size you pick.
 - On a typeset page, select some words and click Bold or Italic. If nothing is selected, it
   changes the whole line.
 

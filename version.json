@@ -1,5 +1,5 @@
 {
- "version": "1.7.0",
+ "version": "1.7.1",
  "from": "CleanRead 1.17.112",
  "files": [
   "Transcribe.pyw",
@@ -37,7 +37,7 @@
   "wordfile.py"
  ],
  "sha256": {
-  "Transcribe.pyw": "559b92c2a737ce358d3a47f3edc4add37c57bc7277a29a6f81793f7985261990",
+  "Transcribe.pyw": "9ed48d99e339a10b813a83340c11776fbff2be93c4454c49407f75148735c903",
   "cleanlisten.py": "d16da6f93fbf9a06eb411ca24943dab4ba78a987b7fd05514349ae3db767151d",
   "cleanlisten_claude.py": "3a80b6f61df5e734a4e76e27b233427b97c98eb6095fb2fbf01b577440f9b86e",
   "cleanlisten_gemini.py": "5fb4c4dd3fb2b1e23cfbb0ef3a69842f1417b3721c61a269a1b8b154f1ef78fe",
@@ -50,7 +50,7 @@
   "cllook.py": "3de16414693d0c8f8d34077755ac8d8065037afd0f2842b183cae0981a46c6f5",
   "cvlang.py": "39ff256ea14dfbfaa830149e51feab70e39ab8b444bcde278058725b3d1f18c9",
   "cvlook.py": "4c720d1916cbc27191101b74e1a75734695e1b152f0e114ca4f5862dae4b4df4",
-  "docbox.py": "557fce35b7cbfa6ba7c67d48f68ccbbbed35d0040a1f3797b9637357550a0b9b",
+  "docbox.py": "f14d2991cc74cbe8454eadd7fe2bdfc83516d2abc27eb7b594eea64803217c06",
   "documents.py": "365225e47bc27e1df7b023471d76d18a7d16c7ee25c124dadd2dfbce32552ca7",
   "filters.py": "a7de6957b400666b0ca80ae8c9ec81f9b3b5385409090c11b5d1238ccd38f9db",
   "freezes.py": "b80a4f91209d2436d50ec0be692ab1faa533fcdd8c66a04290d12864e2e4534a",
@@ -59,16 +59,16 @@
   "layouts.py": "bed83d08157dafb12ed5da99256307858fcee2d3bcbd16ce746c09cefabff79b",
   "logo.py": "e6396ffb722f15085e40239ccaee4e615a365279ea7f6af59242dd85b1588181",
   "ollama_care.py": "dceb3310f5239b37327f2b78fec68090fc5a2791c0816f907b1af7df56ab6b65",
-  "pagefonts.py": "95d53d3518d6e4b92813e35cb4319831ead46d6de33b929f9af7077faa3c26cd",
+  "pagefonts.py": "04c1f49c6c8aabfb7f638e4559e7b917f5f7904361a652f9d5b2516ba0f8d22e",
   "pdfbook.py": "05293c4e347a0dcd9a93bf89cd55322214688f1e8d1bf8c0dc8974d47854c672",
-  "pdffile.py": "c351841d4c7a1770626627ff03cd95daa0318cc612041d6b809c290ec0427067",
-  "printrecipe.py": "c9534897be65d287dc5a1d117da066f5fb005d68ee68d427e4bf11b45607a273",
+  "pdffile.py": "f0ad178cf4794d793026adf3261f3c4415b6861feb4d615ca772b6c433271a83",
+  "printrecipe.py": "7c5666a7b708166b99ee3402842fe7eb0c3798c7e1f960e388daac6f65a3f884",
   "rerun.py": "a39db2aa0c061a51d1a5e26b16053a019bf53b2ad7c6a20053e6338f7c14f92d",
   "scanrecipe.py": "f465b7f4774412a98bbe56ad4e9641440518f6962679ac1011ac5462235f2404",
   "shared_learned.json": "9eaac90b12aa6a9da8741d0335c6235ecfe29751e224b194eb6f351eaaa565d8",
   "sweeper.py": "fa13c693bf1ba5902686cd4a005b540148cfec678586bf0c656ed63b6ec2ccfe",
   "tablebox.py": "2c6b74049a0f42a415f5512d6555d8e905c9b53b7f92e9b3ec965524c55e16b9",
   "webrecipe.py": "2d49690d53f5a87647c09891a56e5b2706815180ab6c08ffe124f9f223e6dc2c",
-  "wordfile.py": "e093f526bd15c22b5f93b5b199506c513c6c05746e23f0c77a40fc48cfb5fc58"
+  "wordfile.py": "6bc514ce1fb944d72336d5d0801f0c782a2a4e3681ee9ca0e4c1caecbc8b7448"
  }
 }

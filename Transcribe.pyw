@@ -2399,7 +2399,7 @@ class App(tk.Tk):
     def _words_font(self, box):
         """A plain text or recipe page in the font and size they chose."""
         family, size = self._page_font()
-        X, alone, k = self._px, self.hand_canvas is None, size / pagefonts.SIZE
+        X, alone, k = self._px, self.hand_canvas is None, size / pagefonts.DRAWN_AT
         points = lambda n: max(6, round(n * k))         # noqa: E731
         box.configure(font=(family, points(13 if alone else 12)))
         if self.hand_pages[self.hand_n].kind == "recipe":

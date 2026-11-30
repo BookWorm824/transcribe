@@ -25,8 +25,10 @@ FONTS = Path(os.environ.get("WINDIR") or r"C:\Windows") / "Fonts"
 # the look, then others to look in for a letter it doesn't have (a fraction must never be a box)
 SERIF, SERIF_BOLD, SANS = "georgia.ttf", "georgiab.ttf", "segoeui.ttf"
 OTHERS = ("segoeui.ttf", "seguisym.ttf", "arial.ttf", "msgothic.ttc", "malgun.ttf", "msyh.ttc", "Nirmala.ttf")
-SIZES = (11.5, 11.0, 10.5, 10.0, 9.5)       # of the words, in points: the first that fits one sheet, else 11
-USUAL = 11.0
+# of the words, in points, when they haven't picked a size: the first that fits one sheet, else the usual
+SIZES = (float(pagefonts.SIZE), 13.0, 12.0, 11.5, 11.0, 10.5, 10.0, 9.5)
+USUAL = SIZES[0]
+TWO_COLUMNS = tuple(n for n in SIZES if n <= 11.5)      # bigger, and amounts don't fit on their line
 MOST_DPI = 300
 BLACK, GREY, LINE = 0, 95, 170
 
@@ -225,7 +227,7 @@ def layout(recipes, wide, high, dpi, look=None):
         # one column is easiest to follow while cooking, so two only when that's what makes it one
         # sheet, and only when each has room for words
         ways = [False] + ([True] if len(r["ingredients"]) >= 6 and wide >= 5 * dpi else [])
-        for two, size in ((two, size) for two in ways for size in sizes):
+        for two, size in ((two, size) for two in ways for size in (sizes if size_ or not two else TWO_COLUMNS)):
             sheets = _sheets(_rows(r, size, wide, let, two), high)
             if len(sheets) <= 1:
                 got = sheets

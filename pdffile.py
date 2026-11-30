@@ -23,7 +23,7 @@ PEN = ("segoepr.ttf", "segoeprb.ttf", "segoepr.ttf", "segoeprb.ttf")
 OTHERS = ("segoeui.ttf", "arial.ttf", "seguisym.ttf", "malgun.ttf", "msgothic.ttc", "msyh.ttc", "simsun.ttc",
           "Nirmala.ttc", "Nirmala.ttf", "seguiemj.ttf")
 INK, GREY, PEN_INK, RED = (25, 25, 25), (89, 89, 89), (31, 56, 100), (156, 28, 28)
-# (at the usual size; see Paper.k) size, bold, italic, colour, left, first line's extra, right, space before, after, centred
+# (at pagefonts.DRAWN_AT; see Paper.k) size, bold, italic, colour, left, first line's extra, right, space before, after, centred
 LOOKS = {"title": (20, 1, 0, INK, 0, 0, 0, 0, 10, True), "h1": (15, 1, 0, INK, 0, 0, 0, 12, 5, False),
          "h2": (12.5, 1, 0, INK, 0, 0, 0, 8, 4, False), "p": (11, 0, 0, INK, 0, 0, 0, 0, 8, False),
          "center": (11, 0, 0, INK, 0, 0, 0, 0, 6, True), "bullet": (11, 0, 0, INK, 36, -15, 0, 0, 4, False),
@@ -247,7 +247,7 @@ class Paper:
     """The pages. Nothing is written until save(), when it's known which letters are used."""
 
     def __init__(self, book, k):
-        self.book, self.k = book, k             # the four font files, and how much bigger than usual
+        self.book, self.k = book, k             # the four font files, and how much bigger than in LOOKS
         self.pages, self.y = [], 0.0            # each page: (what's drawn, its pictures)
         self.used, self.pictures = {}, []       # font -> {glyph: letter}; [(JPEG, wide, high in dots)]
 
@@ -472,7 +472,7 @@ def write_pdf(out, items, font=None, size=None):
     book = pagefonts.FONTS[font]
     if not any(_face(n) for n in (book[0], *OTHERS)):
         raise OSError("no fonts")
-    paper, missed, last = Paper(book, size / pagefonts.SIZE), 0, None
+    paper, missed, last = Paper(book, size / pagefonts.DRAWN_AT), 0, None
     out = Path(out)
     tmp = out.with_name("~" + out.name)
     try:

@@ -161,9 +161,26 @@ def test_a_failed_save_leaves_the_old_pdf_alone(tmp_path, monkeypatch):
 # font and size
 # ---------------------------------------------------------------------------
 def test_only_real_choices_are_used():
-    assert F.chosen() == F.chosen("No such font", "big") == F.chosen(None, 11.7) == ("Georgia", 11)
-    assert F.chosen("Arial", "14") == ("Arial", 14) and F.chosen("Arial", 1000) == ("Arial", 11)
+    assert F.chosen() == F.chosen("No such font", "big") == F.chosen(None, 1000) == ("Georgia", 14)
+    assert F.chosen("Arial", "11") == ("Arial", 11) and F.chosen("Arial", 1000) == ("Arial", 14)
     assert "Georgia" in F.here() and len(F.here()) > 4
+
+
+def test_a_page_starts_at_14_and_it_really_is_14(tmp_path):
+    import zipfile
+    p = page(tmp_path, [("title", "Big"), ("p", "Normal words")])
+    assert F.SIZE == 14 and F.chosen() == ("Georgia", 14)
+    with zipfile.ZipFile(H.write_word([p], tmp_path / "x.docx")[0]) as z:
+        styles = z.read("word/styles.xml").decode()
+    assert '<w:sz w:val="28"/><w:szCs w:val="28"/>' in styles            # Word counts in half points
+    heights = []
+    for size in (None, 14, 11):
+        pdf = pdfium.PdfDocument(H.write_pdf([p], tmp_path / f"{size}.pdf", None, size)[0])
+        words = pdf[0].get_textpage()
+        _, bottom, _, top = words.get_charbox(words.get_text_bounded().index("Normal"), loose=True)
+        heights.append(top - bottom)
+        pdf.close()
+    assert heights[0] == pytest.approx(heights[1]) and heights[1] / heights[2] == pytest.approx(14 / 11, rel=0.02)
 
 
 def test_word_and_pdf_use_the_font_and_size(tmp_path):
@@ -172,7 +189,7 @@ def test_word_and_pdf_use_the_font_and_size(tmp_path):
     out, _ = H.write_word([p], tmp_path / "x.docx", "Arial", 22)
     with zipfile.ZipFile(out) as z:
         styles = z.read("word/styles.xml").decode()
-    assert "Georgia" not in styles and 'w:ascii="Arial"' in styles and '<w:sz w:val="22"/>' in styles      # 22 isn't a choice
+    assert "Georgia" not in styles and 'w:ascii="Arial"' in styles and '<w:sz w:val="28"/>' in styles      # 22 isn't a choice
     out, _ = H.write_word([p], tmp_path / "x.docx", "Arial", 20)
     with zipfile.ZipFile(out) as z:
         styles = z.read("word/styles.xml").decode()
@@ -192,9 +209,9 @@ def test_a_printed_recipe_uses_them_only_when_chosen():
     r = {"title": "Pie", "from": "", "makes": "", "link": "", "ingredients": [("1 cup", "sugar")], "steps": ["Bake."], "notes": ""}
     fonts = lambda look: {(part[2], round(part[3], 2)) for s in R.layout([r], 2000, 2600, 300, look)[0]        # noqa: E731
                           for _, row in s["rows"] for part in row["parts"]}
-    assert ("segoeui.ttf", 11.5) in fonts(None) and fonts({}) == fonts(None)
+    assert ("segoeui.ttf", 14) in fonts(None) and fonts({}) == fonts(None) and ("segoeui.ttf", 11) in fonts({"size": 11})
     assert {f for f, _ in fonts({"font": "Arial"})} == {"arial.ttf", "arialbd.ttf"}
-    assert ("segoeui.ttf", 14) in fonts({"size": 14}) and ("arial.ttf", 18) in fonts({"font": "Arial", "size": 18})
+    assert ("segoeui.ttf", 16) in fonts({"size": 16}) and ("arial.ttf", 18) in fonts({"font": "Arial", "size": 18})
 
 
 # ---------------------------------------------------------------------------
@@ -243,3 +260,17 @@ def test_closing_the_print_window_prints_nothing(monkeypatch):
     monkeypatch.setattr(R, "choose", closed)
     with pytest.raises(R.Canceled):
         R.send([{"title": "Pie"}], owner=5)
+
+
+def test_a_printed_recipe_starts_at_14_and_only_shrinks_to_fit_one_sheet():
+    def sizes(items, look=None):
+        r = {"title": "Pie", "from": "", "makes": "", "link": "", "notes": "",
+             "ingredients": [("1 cup", f"thing {n}") for n in range(items)], "steps": ["Bake."]}
+        sheets = R.layout([r], 2000, 2600, 300, look)[0]
+        body = {part[3] for s in sheets for _, row in s["rows"] for part in row["parts"] if part[1] == "Bake."}
+        return len(sheets), body.pop()
+    assert sizes(5) == (1, 14)
+    assert sizes(5, {"size": 11}) == (1, 11)
+    fits = [sizes(n) for n in range(5, 120)]
+    assert any(many == 1 and size < 14 for many, size in fits)
+    assert all(size == 14 for many, size in fits if many > 1) and fits[-1][0] > 1
