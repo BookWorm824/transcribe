@@ -225,6 +225,15 @@ def test_exactly_the_copies_asked_for(wanted, printer_can):
     assert R.copies_by(0, 5) == (1, 1)
 
 
+def only_the_older_window(monkeypatch):
+    import winprint
+
+    def cant(*a):
+        raise winprint.Trouble("not here")
+    monkeypatch.setattr(winprint, "show", cant)
+    monkeypatch.setattr(R, "_note", lambda ex: None)
+
+
 def test_the_print_window_is_the_size_windows_expects():
     assert ctypes.sizeof(R._PrintWindow) == (136 if ctypes.sizeof(ctypes.c_void_p) == 8 else 84)
 
@@ -234,6 +243,7 @@ def test_the_print_window_is_the_size_windows_expects():
     (3, True, 1, "A-A-A"), (2, True, 2, "ABAB"), (2, True, 3, "ABC-ABC")])
 def test_a_copy_never_starts_on_the_back_of_another(monkeypatch, times, both_sides, sheets, want):
     from PIL import ImageWin
+    only_the_older_window(monkeypatch)
     drawn = []
 
     class Gdi:
@@ -254,6 +264,8 @@ def test_a_copy_never_starts_on_the_back_of_another(monkeypatch, times, both_sid
 
 
 def test_closing_the_print_window_prints_nothing(monkeypatch):
+    only_the_older_window(monkeypatch)
+
     def closed(owner):
         raise R.Canceled()
     monkeypatch.setattr(R, "_windows", lambda: (None, None))

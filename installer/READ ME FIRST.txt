@@ -102,10 +102,12 @@ RECIPES
   Windows: open Windows Settings, go to Bluetooth & devices, then Printers & scanners.
 - Each recipe gets its title, who it's from, how much it makes, ingredients, steps and notes,
   but only what's written on the page.
-- Click "Print this page" to print just the recipe, with your changes. The Windows print window
-  opens so you can choose the printer, how many copies, and other options such as color and
-  paper. Nothing prints until you click Print. Your default printer is already picked. If that's
-  "Microsoft Print to PDF", Windows asks where to save a PDF instead of printing on paper.
+- Click "Print this page" to print just the recipe, with your changes. The regular Windows print
+  window opens, with a preview of each page. Choose the printer there, and the options that
+  printer has, such as copies, color and both sides. Click "More settings" to see others, like
+  paper size. Nothing prints until you click Print. If you pick "Microsoft Print to PDF",
+  Windows asks where to save a PDF instead of printing on paper. If the print window with a
+  preview can't open on a computer, an older one opens instead.
 - Press Tab between an amount and its ingredient. Keep the lines that say Ingredients, Steps
   and Notes. A line of dashes goes between two recipes.
 - If a recipe is written as sentences, the ingredients list may be missing some. All the
@@ -129,6 +131,18 @@ RECIPES FROM A WEBSITE
 
 
 TABLES
+- In a big table with printed lines, Transcribe uses the lines and the writing to find the
+  columns and rows, then reads a few rows at a time. Empty columns stay empty, and a heading
+  over two columns is given to both. A page with a lot of rows can take a few minutes. This
+  works for both Everything and Tables. In small, simple tables, ones without enough clear
+  lines, and ones where the words in some boxes take two lines, the AI works out where
+  everything goes.
+- If most of a page's "Total" rows add up, Transcribe points out the ones that don't, so you
+  know where to look. The note goes away when you fix the number. It never changes a number to
+  make a total match. A total that adds up can still hide a mistake, so check the numbers
+  that matter.
+- If a page like this was read before version 1.8.0 and you haven't changed anything on it, it's
+  read again when you choose it. Click "Undo" to bring back the old version.
 - Check that every box is in the right column, especially next to empty boxes.
 - Click in a box, then use the buttons to add or remove a row or column there.
 - If the next page has the same headings, or has the same number of columns but no headings

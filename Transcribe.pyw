@@ -2460,7 +2460,8 @@ class App(tk.Tk):
             said = ", ".join(parts) + ". " + ("Nothing you had was removed." if ask or r.get("added") else
                                               "Nothing was missed or changed.")
         else:
-            said = "Started over. Undo brings back what was here."
+            said = ("This table was read again, to put everything in its place. Undo brings back the old version."
+                    if page.before.get("why") == "table" else "Started over. Undo brings back what was here.")
         room = self._wide(792) - 2 * X(10) - sum(b.winfo_reqwidth() + X(6) for b in self.hand_review_btns.values())
         tk.Label(bar, text=said, bg=TINT, fg=INK, font=(FONT, 9), anchor="w", justify="left",
                  wraplength=room - X(6)).pack(side="left")
@@ -2592,6 +2593,10 @@ class App(tk.Tk):
             if page.kind == "recipe":
                 self._recipe_look(box)
         said = [page.note] if page.note and not (typed and (page.note in hand.EMPTY or not page.read)) else []
+        totals = hand.totals_say(page.kind, self.hand_box.get() if page.kind == "doc" else
+                                 hand.rerun.table_lines(self.hand_grid.get()) if page.kind == "table" else [])
+        if totals:              # it goes when they put it right
+            said.append(totals)
         if k:
             said.append("1 spot on this page couldn't be read." if k == 1 else
                         f"{k} spots on this page couldn't be read.")
@@ -2878,7 +2883,9 @@ class App(tk.Tk):
                 send(("progress", 0.3, "Reading the page\u2026"))
                 if not hand.ready():
                     raise hand.HandError("The AI on this PC isn't ready. Go back to the start and choose the pages again.")
-                hand.read_page(new, keep=False)
+                hand.read_page(new, False, lambda f, m="": send((
+                    "progress", 0.05 + 0.9 * f, "Reading the page" + (f", {m}" if m else "") + "\u2026")),
+                    lambda: self._stop_or_wait(job))
                 send(("hand_page", page, new, ""))
             except hand.Stopped:
                 pass

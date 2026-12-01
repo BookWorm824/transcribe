@@ -1,7 +1,8 @@
 # Copyright (c) 2026 BookWorm824. All rights reserved. See LICENSE.
 """Transcribe: print just the recipe (the owner, 2026-11-30: "add a print this page button so people
 can print just the recipe using their default printer"; then "it needs to pop up the screen": Windows'
-own print window, with the default printer picked, to choose the printer, copies and so on).
+own print window, with the default printer picked, to choose the printer, copies and so on). That
+window has a preview (winprint.py); choose() is the older one, for a computer that can't show it.
 
 layout() works out where every line goes, draw() makes each sheet as a picture, and send() hands the
 sheets to a Windows printer. Black and grey only, to save ink. A recipe that nearly fits on one sheet
@@ -373,6 +374,17 @@ def _set_copies(spool, printer, mode, many):
         spool.ClosePrinter(handle)
 
 
+def sheets_for(recipes, size, look=None):
+    """Each sheet, for the paper Windows' print window says (winprint.PageSize)."""
+    full_x, full_y, edge_x, edge_y = (v / 96 for v in (size.wide, size.high, size.left, size.top))
+    wide, high = size.part_wide / 96, size.part_high / 96
+    margin = min(0.75, full_x * 0.09, full_y * 0.09)        # as in _paper
+    return list(draw(recipes, {"dpi": min(size.dpi_x, size.dpi_y) or MOST_DPI, "wide": wide, "high": high,
+                               "left": max(0.0, margin - edge_x), "top": max(0.0, margin - edge_y),
+                               "right": max(0.0, margin - (full_x - edge_x - wide)),
+                               "bottom": max(0.0, margin - (full_y - edge_y - high))}, look))
+
+
 def choose(owner=0):
     """Windows' print window, over Transcribe's (owner). -> (what to draw on, the printer's name, how many
     times to send the pages, does it print on both sides?); Canceled when they close it."""
@@ -432,6 +444,15 @@ def choose(owner=0):
         user.DestroyWindow(own)
 
 
+def _note(ex):
+    """Why it couldn't print the usual way, for looking into later. Nothing about the recipe."""
+    try:
+        hand.APP_DATA.mkdir(parents=True, exist_ok=True)
+        (hand.APP_DATA / "print_note.txt").write_text(f"{type(ex).__name__}: {ex}\n", encoding="utf8")
+    except OSError:
+        pass
+
+
 def send(recipes, printer=None, output=None, look=None, owner=None):
     """Print these recipes (layouts recipes). -> the printer's name. owner: Transcribe's window, to ask
     in the print window first. Without it nothing's asked: it goes to the default printer unless
@@ -443,6 +464,22 @@ def send(recipes, printer=None, output=None, look=None, owner=None):
     gdi, _ = _windows()
     times, both_sides = 1, False
     if owner is not None:
+        import winprint
+        title = next((r["title"] for r in recipes if r["title"]), "Recipe")
+        try:
+            if winprint.show(title, lambda size: sheets_for(recipes, size, look), owner) == "canceled":
+                raise Canceled()
+            return "the printer"
+        except winprint.Trouble as ex:
+            _note(ex)                   # nothing was printed: the older window instead
+        except winprint.NotSent as ex:
+            _note(ex)
+            raise hand.HandError("Nothing printed. If you didn't cancel it, check that the printer is turned on and "
+                                 "has paper, then try again.") from None
+        except RuntimeError as ex:
+            _note(ex)
+            raise hand.HandError("The printer had a problem and it may not have printed. Check that it's turned on "
+                                 "and has paper, then try again.") from None
         dc, printer, times, both_sides = choose(owner)
     else:
         printer = printer or default_printer()
@@ -486,13 +523,22 @@ def send(recipes, printer=None, output=None, look=None, owner=None):
 # ---------------------------------------------------------------------------
 # a small program of its own
 # ---------------------------------------------------------------------------
+def _program():
+    """What runs the small program. Windows puts its name on the print window, so it's Transcribe's own
+    Transcribe.exe when there is one (launcher.py only makes it where Windows lets it run), else Python."""
+    here = Path(sys.executable)
+    names = [here] if here.name.lower() == "transcribe.exe" else []
+    names.append(Path(sys.prefix) / "Transcribe" / "Transcribe.exe")
+    return next((p for p in names if p.exists() and (p.parent / "made.txt").exists()), None)
+
+
 def print_apart(recipes, printer=None, output=None, look=None, owner=None):
     """send(), in a program of its own, so nothing a printer's driver does can close Transcribe. It waits
     as long as it takes: Print to PDF asks where to save."""
     if not recipes:
         raise hand.HandError("There's no recipe here to print yet.")
     # the window may run as Transcribe.exe (launcher.pyw), which has no python.exe beside it
-    py = next((p for p in (Path(sys.prefix) / "Scripts" / "python.exe", Path(sys.prefix) / "python.exe",
+    py = (_program() if owner is not None else None) or next((p for p in (Path(sys.prefix) / "Scripts" / "python.exe", Path(sys.prefix) / "python.exe",
                            Path(sys.executable).with_name("python.exe")) if p.exists()), Path(sys.executable))
     flags = {}
     if os.name == "nt":
@@ -525,6 +571,7 @@ def main():
             except (OSError, AttributeError):
                 pass
             ctypes.WinDLL("ole32").CoInitializeEx(None, 2)      # some drivers' windows need it
+            ctypes.WinDLL("shell32").SetCurrentProcessExplicitAppUserModelID(ctypes.c_wchar_p("BookWorm824.Transcribe"))
         said = {"printer": send(job["recipes"], job.get("printer"), job.get("output"), job.get("look"), job.get("owner"))}
     except hand.HandError as ex:
         said = {"trouble": str(ex)}

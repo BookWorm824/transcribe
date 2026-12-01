@@ -19,6 +19,7 @@ from pathlib import Path
 
 import cleanview_ai as ai
 import documents
+import grids
 import layouts
 import rerun
 
@@ -46,6 +47,7 @@ CHECK_END = "The AI may have repeated itself or stopped early here. Check this p
 # What a page is read as. KEPT_AS finds what was read and corrected before (Page._key): changing any of
 # these words would hide everyone's corrections. PROMPTS is what the AI is asked, and can change.
 KINDS = ("doc", "text", "recipe", "table")
+BY = "lines"            # printed tables read by their lines (1.8.0, grids.py): see unread
 KEPT_AS = {"text": PROMPT, "recipe": layouts.RECIPE_PROMPT, "table": layouts.TABLE_PROMPT, "doc": "typeset, 1.6.0"}
 
 
@@ -81,6 +83,10 @@ _NOWIN = {"creationflags": 0x08000000} if os.name == "nt" else {}
 
 class HandError(Exception):
     """Something to tell the person, in plain words."""
+
+
+class Stuck(HandError):
+    """The AI couldn't do what it was asked (it may manage a smaller piece)."""
 
 
 class Stopped(Exception):
@@ -149,6 +155,7 @@ class Page:
         self.text, self.note, self.turn, self.read = "", "", 0, False
         self.kind, self.table, self.older = "text", None, False     # older: kept before 1.6.0
         self.seen, self.kept, self.review, self.runs, self.before = [], [], {}, 0, None
+        self.by = ""            # BY, when it was read that way
 
     @property
     def label(self):
@@ -233,7 +240,7 @@ class Page:
             d = json.loads((KEPT / (self._key() + ".json")).read_text("utf8"))
             table = layouts.clean_table(d["table"]) if self.kind == "table" else None
             self.text, self.note, self.turn = str(d["text"]), str(d["note"]), int(d["turn"]) % 360
-            self.table, self.read, self.older = table, True, "from" not in d
+            self.table, self.read, self.older, self.by = table, True, "from" not in d, str(d.get("by") or "")
             self._checks_from(d)
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             pass
@@ -252,7 +259,14 @@ class Page:
         d = {"text": self.text, "note": self.note, "turn": self.turn, "from": "1.6.0", **self._checks()}
         if self.kind == "table":
             d["table"] = self.table
+        if self.by:
+            d["by"] = self.by
         return d
+
+    def _untouched(self):
+        """Is this just what an AI read, with nothing changed, chosen or checked since?"""
+        return bool(self.seen) and not (self.runs or self.kept or self.before) and \
+            rerun.keys(self.lines()) == set(self.seen)
 
     def _checks(self):
         return {k: getattr(self, k) for k in ("seen", "kept", "review", "runs", "before") if getattr(self, k)}
@@ -454,7 +468,7 @@ def ask_ai(prompt, image, form, ctx, most):
                 if "memory" in said.lower():
                     raise HandError("There wasn't enough free memory for the AI. Close other programs "
                                     "and try again.") from None
-                raise HandError("The AI had trouble with this page. Try again.") from None
+                raise Stuck("The AI had trouble with this page. Try again.") from None
         except (OSError, ValueError):
             if go == 2:
                 raise HandError("The AI on this PC didn't answer. Try again, or restart the PC.") from None
@@ -462,9 +476,81 @@ def ask_ai(prompt, image, form, ctx, most):
     return (d.get("message") or {}).get("content") or "", d.get("done_reason") == "length"
 
 
-def read_page(page, keep=True):
+def printed_table(page):
+    """The printed table on a page that's read as a table or typeset. -> (grid, its rows), or None when
+    there isn't one whose lines can be trusted: then the AI works out where everything is."""
+    if page.kind not in ("doc", "table"):
+        return None
+    try:
+        grid = grids.find(page.picture(closer=True))
+        rows = grids.rows_of(grid) if grid else None
+        return (grid, rows) if rows else None
+    except HandError:
+        raise
+    except Exception:               # an unusual page must never stop it being read the usual way
+        return None
+
+
+def _read_table(page, found, say, stop, many=grids.ROWS):
+    """Read a page with a printed table. -> (the reading: a table, or lines; whole)"""
+    grid, rows = found
+
+    def ask(prompt, picture, form, boxes):
+        if stop():
+            raise Stopped()
+        buf = io.BytesIO()
+        picture.convert("RGB").save(buf, "PNG")
+        try:
+            return ask_ai(prompt, base64.b64encode(buf.getvalue()).decode(), form, *grids.room(picture, boxes))
+        except Stuck:
+            return "", True         # it's tried another way, then in smaller pieces (grids.read_rows)
+    heads, body, whole = grids.read(grid, rows, ask, lambda f, m="": say(f * 0.95, m), stop, many)
+    if stop():
+        raise Stopped()
+    if not body and (rows.full or not heads):
+        raise HandError("The AI couldn't read this table. Try again, or try it as plain text.")
+    above, below = [], []
+    for first, picture in grids.outside(grid):
+        say(0.95, "words around the table")
+        said, short = ask(documents.PROMPT + documents.PART, picture, documents.FORM, 40)
+        got, done = documents.from_ai(said)
+        got = [("cap", documents.box_of(w)[1]) if s == "pic" else (s, w) for s, w in got]
+        got = [(s, w) for s, w in got if w.strip()]
+        if repeats("\n".join(w for _, w in got)):
+            got, done = [], False
+        whole = whole and done and not short
+        (above if first else below).extend(got)
+    table = ([heads] if heads else []) + body
+    if page.kind == "doc":
+        start = "th" if heads else "t1"
+        return documents.clean([*above, *(("tr" if n else start, "\t".join(r)) for n, r in enumerate(table)), *below]), whole
+    words = [documents.plain(w).replace("\t", "  ") for _, w in above]
+    title = next((documents.plain(w) for s, w in above if s in ("title", "h1", "h2")), max(words, key=len, default=""))
+    notes = [w for w in words if w != title] + [documents.plain(w).replace("\t", "  ") for _, w in below]
+    return layouts.clean_table({"title": title, "heads": bool(heads), "rows": table, "notes": "\n".join(notes)}), whole
+
+
+def totals_say(kind, lines):
+    """What to tell someone about totals that don't add up on this page (its lines, as they are now),
+    or ""."""
+    if kind not in ("doc", "table"):
+        return ""
+    said = [grids.sums_say([[documents.plain(c) for c in r] for r in g[2][1 if g[1] else 0:]]) for g in documents.groups(
+        [x for x in lines if x[0] in documents.ROWS] if kind == "table" else lines) if g[0] == "table"]
+    return " ".join(x for x in said if x)
+
+
+def read_page(page, keep=True, say=lambda f, m="": None, stop=lambda: False):
     """Read one page from the start: sets its text and note, and (keep) saves them. Trouble with the AI
     is a HandError."""
+    found = printed_table(page)
+    if found:
+        reading, whole = _read_table(page, found, say, stop)
+        if page.kind == "table":
+            page.text, page.table = "", reading
+        else:
+            page.text = documents.dump(reading)
+        return _just_read(page, not whole, None, keep)
     said, short = ask_ai(PROMPTS[page.kind], _for_ai(page.picture()), FORMS.get(page.kind), *ROOM[page.kind])
     if page.kind == "table":
         table, whole = layouts.table_from(said)
@@ -487,11 +573,16 @@ def read_page(page, keep=True):
     else:
         page.text = tidy(said)
         short = short or repeats(page.text)
+    return _just_read(page, short, found if page.kind == "recipe" else None, keep)
+
+
+def _just_read(page, short, found, keep):
+    """A page that's just been read from the start. found: its recipes, if it is any."""
     page.note = CHECK_END if short else "" if page.words().strip() else NONE_FOUND[page.kind]
     if page.kind == "recipe" and not page.note and layouts.only_in_steps(found):
         page.note = CHECK_LIST
     page.seen = sorted(rerun.keys(rerun.recipe_lines(found) if page.kind == "recipe" else page.lines()))
-    page.kept, page.review, page.runs, page.read = [], {}, 0, True
+    page.kept, page.review, page.runs, page.read, page.by = [], {}, 0, True, BY
     if keep:
         page.save()
     return page
@@ -577,7 +668,11 @@ def _part_for_ai(im, how):
 
 def look_closer(page, say=lambda f, m: None, stop=lambda: False):
     """Read the page another way: zoomed in, a part at a time (more parts each check). A recipe or a
-    table is read in one piece. -> (the reading: lines, a table or recipes; whole: is all of it there?)"""
+    table is read in one piece, unless the table's printed: then it's with other rows together each
+    time. -> (the reading: lines, a table or recipes; whole: is all of it there?)"""
+    found = printed_table(page)
+    if found:
+        return _read_table(page, found, say, stop, (9, 16, 11)[page.runs % 3])
     parts = {0: 2, 1: 3, 2: 4}[page.runs % 3] if page.kind in ("doc", "text") else 1
     im, boxes = closer_parts(page.picture(closer=True), parts)
     lines, whole = [], True
@@ -750,10 +845,24 @@ def _left(sec):
 
 
 def unread(pages, kind="text"):
-    """Bring back what was kept for these pages; -> the pages still to be read."""
+    """Bring back what was kept for these pages; -> the pages still to be read. That includes a page with
+    a printed table that was read before 1.8.0 (which lost its place in them) and hasn't been
+    changed at all since."""
+    out = []
     for p in pages:
         p.recall_kind(kind)
-    return [p for p in pages if not p.load()]
+        if not p.load():
+            out.append(p)
+        elif p.by != BY and p.kind in ("doc", "table") and p._untouched():
+            try:
+                if printed_table(p):
+                    out.append(p)
+                    continue
+                p.by = BY               # nothing to do for it, next time either
+                p.save()
+            except (HandError, OSError):
+                pass
+    return out
 
 
 def transcribe(paths, progress=None, cancel=None, kind="text"):
@@ -772,10 +881,16 @@ def transcribe(paths, progress=None, cancel=None, kind="text"):
         else:
             msg += " · the first page takes longest"
         say(k / len(todo), msg)
+        was = page.as_it_is() if page.read else None
         try:
-            read_page(page)
+            read_page(page, not was, lambda f, m="", k=k, msg=msg: say(
+                (k + f) / len(todo), msg.split(" \u00b7 ")[0] + (f", {m}" if m else "")), stop)
+            if was:                     # Undo brings back how it was read before
+                page.before = dict(was, why="table")
+                page.save()
         except HandError as ex:
-            trouble, page.note = ex, FAILED
+            if was is None:
+                trouble, page.note = ex, FAILED
     if stop():
         raise Stopped()
     if trouble and not any(p.read for p in pages):

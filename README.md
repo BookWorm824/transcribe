@@ -12,7 +12,8 @@ your own computer, and your pages aren't sent anywhere.
 - **Recipes:** import a PDF or photos, scan one, or paste a web link, and get one clear recipe with its ingredients
   and steps. You can print just the recipe, or save it as a PDF or for Excel. For a web link, Transcribe
   only opens the link you give it.
-- **Tables:** turns account books, family records and lists into rows and columns for Excel.
+- **Tables:** turns account books, family records and lists into rows and columns for Excel. Big tables with
+  printed lines are read by where everything is on the paper, to help keep it in its own row and column.
 - It can also check an ebook or make a clean copy, like CleanRead. Optional AI features there (Claude,
   ChatGPT or Gemini) send the book's words to the one you choose.
 
