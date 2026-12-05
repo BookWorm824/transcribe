@@ -12,6 +12,7 @@ awake() keeps the PC from going to sleep while a book is being worked on.
 drain() runs the window's message queue so a flood of messages can't keep it busy, and one
 bad message can't stop it."""
 import json
+import os
 import sys
 import threading
 import time
@@ -58,6 +59,35 @@ def memory_note(app):
                 f"the PC has {m.free / gb:.1f} of {m.total / gb:.1f} GB free.")
     except Exception:
         return ""
+
+
+# Where a note about a freeze or crash is sent: the inbox CleanListen and CleanView use (from cleanlisten_learn.py,
+# 1.9.0, when the book checking came out). Emptied, nothing is offered.
+SEND_URL = ("https://script.google.com/macros/s/AKfycbxfh9Cv3ctELA3352GTuVA1lshmGZKbwwPDsd39DEIm"
+            "Z-bRjFYml78iYKYZ5a2RGt8/exec")
+MAX_SEND = 2_000_000        # the inbox refuses more
+
+
+def send_url():
+    return os.environ.get("CLEANLISTEN_INBOX") or SEND_URL
+
+
+def send(path, kind):
+    """Send a note (kind "problem") to the inbox. Raises if it couldn't: no internet, or the inbox said no."""
+    import urllib.request
+    url = send_url()
+    if not url:
+        raise RuntimeError("the inbox isn't set up")
+    path = Path(path)
+    body = json.dumps({"app": "CleanListen", "kind": kind, "name": path.name,
+                       "data": json.loads(path.read_text(encoding="utf8"))}).encode("utf8")
+    if len(body) > MAX_SEND:
+        raise RuntimeError("the file is too big to send")
+    req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=60) as r:     # follows Google's redirect
+        answer = json.loads(r.read().decode("utf8") or "{}")
+    if not answer.get("ok"):
+        raise RuntimeError(f"the inbox didn't take it ({answer.get('why') or 'no reason given'})")
 
 
 class Watch:
@@ -180,11 +210,7 @@ class Watch:
         if not got:
             return
         what, path = got
-        try:
-            import cleanlisten_learn as learn
-            if not learn.send_url():
-                return
-        except Exception:
+        if not send_url():
             return
         from tkinter import messagebox
         try:
@@ -201,7 +227,7 @@ class Watch:
 
         def go():
             try:
-                learn.send(path, "problem")
+                send(path, "problem")
                 done.append(None)
             except Exception as ex:
                 done.append(ex)

@@ -81,7 +81,7 @@ def test_every_file_it_needs_is_in_an_update():
             for n in names:
                 if n.split(".")[0] in mine:
                     assert mine[n.split(".")[0]] in files, f"{f} needs {n}"
-    for f in ("launcher.pyw", "Transcribe.pyw", "cleanread.ico", "cleanread_logo.png", "shared_learned.json"):
+    for f in ("launcher.pyw", "Transcribe.pyw", "cleanread.ico", "cleanread_logo.png", "looks.py"):
         assert f in files
 
 

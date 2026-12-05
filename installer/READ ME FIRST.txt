@@ -162,8 +162,7 @@ GOOD TO KNOW
 - If a picture is sideways, click "Show the picture" if it's hidden, then "Turn". Then click
   "Start over" to read it the right way up.
 - iPhone photos (HEIC) may need to be saved as JPG first.
-- Transcribe can also check an ebook or make a clean copy, like CleanRead. It is a separate
-  program, so it never changes CleanRead.
+- Transcribe is a program of its own, with its own folder and settings.
 - Transcribe checks for updates each time it opens, like the other apps. You can also click
   "Check for updates". Your corrections stay. It only installs updates that carry its maker's
   seal, and if you're offline it just opens as it is.

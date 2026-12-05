@@ -363,7 +363,8 @@ class StepPage:
             else:
                 pane.pack_forget()
         title, sub = self.steps[n - 1]
-        self.tag.config(text=f"STEP {n} OF {len(self.steps)}")
+        # one step (Transcribe, 1.9.0): nothing to count
+        self.tag.config(text=f"STEP {n} OF {len(self.steps)}" if len(self.steps) > 1 else "")
         self.title.config(text=title)
         self.sub.config(text=sub)
         canvas = getattr(self.inner, "_canvas", None)
