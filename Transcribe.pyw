@@ -424,12 +424,13 @@ class App(tk.Tk):
         sp = self.steps_page = CL.StepPage(
             self, p, APP, LOGO.logo_png("cleanread.ico", X(40))[0], self._steps(),
             self._step_summary, ("", lambda: None),       # no green button: each card has its own
-            links=[(f"v{app_version()} \u00b7 Check for updates", self.check_updates, "refresh"),
-                   (f"Text size: {self.text_size}", self._text_size_menu, "text")],
+            # Text size first, then the updates, then Light / Dark: as CleanView Save's (1.9.3)
+            links=[(f"Text size: {self.text_size}", self._text_size_menu, "text"),
+                   (f"v{app_version()} \u00b7 Check for updates", self.check_updates, "refresh")],
             done=lambda i: False, scroll_area=self._scroll_area,
             start=1, theme=(self._theme_var(), self._set_theme), main_from=2)
         self.footer = sp.nav
-        self._upd_lbl = next(iter(sp.links.values())).label
+        self._upd_lbl = sp.links[f"v{app_version()} \u00b7 Check for updates"].label
         upd = os.environ.pop("TRANSCRIBE_UPDATED", None)
         if upd:         # said for a few seconds, then gone (as CleanView 1.18.84)
             self.updated_note = CL.said_briefly(tk.Label(

@@ -300,14 +300,17 @@ class StepPage:
         extras = tk.Frame(side, bg=SIDE)
         extras.pack(side="bottom", fill="x", padx=X(24), pady=(0, X(20)))
         self.links = {}
-        if theme:                       # light or dark
-            look.Segmented(extras, [("light", "Light"), ("dark", "Dark")], theme[0],
-                           command=theme[1], size=9, tray=C["bg"]).pack(anchor="w", pady=(0, X(8)))
+        # the links, then Light / Dark under them, as CleanView Save's (Transcribe 1.9.3; the owner, 2026-12-05:
+        # "transcribe has the fuction, just the layout is different of the text size choice on front page. adopt
+        # clean saves version in transcribe")
         for text, command, icon in links:
             ln = look.link(extras, text, command, icon=icon, size=9, fg=C["muted"], bold=False)
             ln.label.config(wraplength=X(150), justify="left")
             ln.pack(anchor="w", pady=X(3))
             self.links[text] = ln
+        if theme:                       # light or dark
+            look.Segmented(extras, [("light", "Light"), ("dark", "Dark")], theme[0],
+                           command=theme[1], size=9, tray=C["line"]).pack(anchor="w", pady=(X(12), 0))
 
         main_f = self.main = tk.Frame(parent, bg=C["bg"])
         main_f.pack(side="left", fill="both", expand=True, padx=(X(34), X(30)), pady=(X(22), 0))
