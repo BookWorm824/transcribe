@@ -1,5 +1,5 @@
 {
- "version": "1.8.0",
+ "version": "1.8.1",
  "from": "CleanRead 1.17.112",
  "files": [
   "Transcribe.pyw",
@@ -56,8 +56,8 @@
   "documents.py": "365225e47bc27e1df7b023471d76d18a7d16c7ee25c124dadd2dfbce32552ca7",
   "filters.py": "a7de6957b400666b0ca80ae8c9ec81f9b3b5385409090c11b5d1238ccd38f9db",
   "freezes.py": "b80a4f91209d2436d50ec0be692ab1faa533fcdd8c66a04290d12864e2e4534a",
-  "grids.py": "c150d7f3079f46fb3af50de57a43a1ac79bc338dca06101f80a57515d3b64278",
-  "handwriting.py": "df024b68085f79aafb97f0a4c141e911280bec98fbb05f2d3f25f209100355f8",
+  "grids.py": "11c0c8b9229e31650ee1b18606264ec3cbde9deeec6da21d7cd8deee9cc0d2c6",
+  "handwriting.py": "08f78143468dc4b0186ef52d0780df0d898596a841190dd4d28df6f054b24078",
   "launcher.pyw": "f1052ed2680e18f2c8332ad31793e50e6bc1d0b193280d6d3df0745cc45575ba",
   "layouts.py": "bed83d08157dafb12ed5da99256307858fcee2d3bcbd16ce746c09cefabff79b",
   "logo.py": "e6396ffb722f15085e40239ccaee4e615a365279ea7f6af59242dd85b1588181",

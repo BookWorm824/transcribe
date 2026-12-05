@@ -133,10 +133,10 @@ RECIPES FROM A WEBSITE
 TABLES
 - In a big table with printed lines, Transcribe uses the lines and the writing to find the
   columns and rows, then reads a few rows at a time. Empty columns stay empty, and a heading
-  over two columns is given to both. A page with a lot of rows can take a few minutes. This
-  works for both Everything and Tables. In small, simple tables, ones without enough clear
-  lines, and ones where the words in some boxes take two lines, the AI works out where
-  everything goes.
+  over two columns is given to both. A page with a lot of rows takes a minute or two, or
+  longer on a slower computer. This works for both Everything and Tables. In small, simple
+  tables, ones without enough clear lines, and ones where the words in some boxes take two
+  lines, the AI works out where everything goes.
 - If most of a page's "Total" rows add up, Transcribe points out the ones that don't, so you
   know where to look. The note goes away when you fix the number. It never changes a number to
   make a total match. A total that adds up can still hide a mistake, so check the numbers

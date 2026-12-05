@@ -100,7 +100,9 @@ def stand_in(rows, lie=None):
         out = {}
         for r, row in shape["properties"].items():
             if names:
-                out[r] = {"c1": names.pop(0)}
+                out[r] = {"c1": names.pop(0)} if "properties" in row else names.pop(0)
+            elif row.get("type") == "array":            # the short way: every column, in order
+                out[r] = list(others.pop(0))[:row["maxItems"]]
             else:
                 nums = others.pop(0)
                 out[r] = {c: nums[int(c[1:]) - 1] for c in row["properties"]}
@@ -289,12 +291,17 @@ def test_everything_ends_up_in_its_own_box(form):
                                "JAMS AND PICKLES: WON", "SENT", "WON", "VISITORS"]
     assert got == [[name, *nums[:4], "", "", nums[4]] for name, nums, _ in rows]
     for _, _, shape, boxes in asked[1:]:
-        assert boxes == sum(len(r["properties"]) for r in shape["properties"].values())
+        if "properties" in next(iter(shape["properties"].values())):          # keyed: names
+            assert boxes == sum(len(r["properties"]) for r in shape["properties"].values())
+        else:                                                               # short: numbers
+            wide = next(iter(shape["properties"].values()))["maxItems"]
+            assert boxes == 1000 * wide + wide * len(shape["properties"])
     assert G.sums(got) == (15, []) and G.sums_say(got) == ""
 
 
-def test_nothing_can_be_put_in_an_empty_box(form):
+def test_nothing_can_be_put_in_an_empty_box(form, monkeypatch):
     """Whatever it says, and even when it's asked about every box because it got stuck."""
+    monkeypatch.setattr(G, "SHORT_FIRST", False)
     g = G.find(form)
     rows = G.rows_of(g)
     some = rows.full[:4]
@@ -312,7 +319,8 @@ def test_nothing_can_be_put_in_an_empty_box(form):
     assert got[1] == ["2-1", "", "", "", "", ""] and got[2] == [f"3-{c}" for c in range(1, 7)]
 
 
-def test_when_it_gets_stuck_only_what_cant_be_read_is_left_out(form):
+def test_when_it_gets_stuck_only_what_cant_be_read_is_left_out(form, monkeypatch):
+    monkeypatch.setattr(G, "SHORT_FIRST", False)
     g = G.find(form)
     rows = G.rows_of(g)
     some, bad = rows.full[:8], []
@@ -329,8 +337,9 @@ def test_when_it_gets_stuck_only_what_cant_be_read_is_left_out(form):
     assert not whole and got == [[""] * 6] * 8
 
 
-def test_labels_in_the_bars_given_as_if_they_were_on_the_page_are_read_again(form):
+def test_labels_in_the_bars_given_as_if_they_were_on_the_page_are_read_again(form, monkeypatch):
     """Everything after them would be a column out."""
+    monkeypatch.setattr(G, "SHORT_FIRST", False)
     rows = made_up_rows()
     g = G.find(form)
     found = G.rows_of(g)
@@ -359,8 +368,9 @@ def test_names_are_read_by_themselves(form):
 
     def ask(prompt, picture, shape, boxes):
         if prompt != G.HEADS:
-            asked.append({len(row["properties"]) for row in shape["properties"].values()})
-        return json.dumps({r: {f"c{c}": f"{r}-{c}" for c in range(1, 9)} for r in shape["properties"]}), False
+            asked.append({row.get("maxItems") or len(row["properties"]) for row in shape["properties"].values()})
+        return json.dumps({r: [f"{r}-{c}" for c in range(1, row["maxItems"] + 1)] if row.get("type") == "array" else
+                           {f"c{c}": f"{r}-{c}" for c in range(1, 9)} for r, row in shape["properties"].items()}), False
     parts = G.groups(found)
     heads, got, whole = G.read(g, found, ask)
     assert asked == [{1}] * len(parts) + [{5}] * len(parts) and len(got) == len(found.full)
@@ -438,6 +448,58 @@ def test_two_rows_whose_numbers_touch_are_told_by_their_names():
     was = [list(r) for r in places]
     G._part(ink, spots, places, [0.0] * 4, 28.0)
     assert places == was
+
+
+def test_numbers_are_asked_for_the_short_way(form):
+    """A list for each row instead of a name for every box: about half as much for the AI to write
+    (2026-12-05: a page of the owner's took 80 s instead of 226 s, with the same numbers)."""
+    g = G.find(form)
+    rows = G.rows_of(g)
+    some, asked = rows.full[:5], []
+    want = [[f"{k}{c}" for c in "abcde"] for k in range(5)]
+
+    def ask(prompt, picture, shape, boxes):
+        asked.append((prompt, shape, boxes))
+        return json.dumps({r: want[n] for n, r in enumerate(shape["properties"])}), False
+    got, whole = G.read_rows(g, rows, some, ask, [1, 2, 3, 4, 5])
+    assert whole and got == want and len(asked) == 1
+    prompt, shape, boxes = asked[0]
+    assert prompt == G.SHORT and boxes == 5025 and shape["properties"]["r1"] == {
+        "type": "array", "items": {"type": "string"}, "minItems": 5, "maxItems": 5}
+    ctx, answer = G.room(G.piece(g, rows, some, [1, 2, 3, 4, 5]), boxes)
+    assert ctx == G.ROOM_LEAST and 400 < answer < 1000
+
+
+@pytest.mark.parametrize("answer,why", [
+    ({"r1": ["5", "6", "7", "8", "9"], "r2": ["", "", "", "", "3"]}, "a number where there's no writing"),
+    ({"r1": ["5", "6", "7", "8"], "r2": ["1", "", "", "", ""]}, "a list that's too short"),
+    ({"r1": ["5", "6", "7", "8", "9"]}, "a row left out")])
+def test_anything_odd_the_short_way_is_read_the_keyed_way(form, answer, why):
+    g = G.find(form)
+    rows = G.rows_of(g)
+    some = rows.full[:2]
+    rows.ink = dict(rows.ink)
+    rows.ink[some[1]] = [0, 1]                  # only a name and one number in the second row
+    asked = []
+
+    def ask(prompt, picture, shape, boxes):
+        asked.append(prompt)
+        if prompt == G.SHORT:
+            return json.dumps(answer), False
+        return json.dumps({"r1": {f"c{c}": str(c) for c in range(1, 6)}, "r2": {"c1": "4"}}), False
+    got, whole = G.read_rows(g, rows, some, ask, [1, 2, 3, 4, 5])
+    assert asked == [G.SHORT, G.BODY], why
+    assert whole and got == [["1", "2", "3", "4", "5"], ["4", "", "", "", ""]]
+
+
+def test_one_room_for_a_whole_page(form):
+    """A change of room loads the AI again: 10-25 s each time."""
+    g = G.find(form)
+    rows = G.rows_of(g)
+    sizes = {G.room(G.piece(g, rows, some, only), n)[0]
+             for some in G.groups(rows) for only, n in (([0], len(some)), ([1, 2, 3, 4, 5], 5 * len(some) + 5000))}
+    sizes.add(G.room(G.heads_picture(g, G.head_boxes(g)), 18)[0])
+    assert sizes == {G.ROOM_LEAST}
 
 
 def test_an_answer_that_was_cut_short_keeps_whole_rows():

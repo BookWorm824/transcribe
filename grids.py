@@ -32,6 +32,16 @@ BODY = ("This picture is part of a table. The grey bar across the top labels its
         "big or slanted number can touch the next one: give it once, in the row where most of it is. Use \"\" for a "
         "box with only the edge of something from the row above or below. Leave out crossed-out words, check marks, and "
         "lines drawn under numbers. Never give the labels in the bars.")
+SHORT = BODY.replace(
+    "For every row give what's in the columns asked for. c1 is the first column after the grey bar. Columns that "
+    "aren't asked for are empty in that row. Use \"\" when there's nothing to give.",
+    "For every row give a list with one entry for each column, in order: c1 (the first column after the grey bar), "
+    "then c2, and so on. Use \"\" for an empty box.")
+ONE = BODY.replace(
+    "For every row give what's in the columns asked for. c1 is the first column after the grey bar. Columns that "
+    "aren't asked for are empty in that row. Use \"\" when there's nothing to give.",
+    "There's one column. For every row give what's in its box. Use \"\" for an empty box.")
+assert SHORT != BODY and ONE != BODY
 HEADS = ("This picture has the boxes from the top of a table, one under another, each with its letter in the bar on "
          "the left. " + EXACT + "Give all the words in each lettered box, printed, typed and handwritten, on one line, in order. "
          "A box can have more than one line of words: they all go with its letter. Don't give the letters in "
@@ -46,6 +56,35 @@ def body_form(ink):
     """Only boxes with something in them are asked about, so nothing can be put in an empty one. ink:
     which columns have writing, for each row (counting from 0)."""
     return _form(**{f"r{k}": _form(**{f"c{c + 1}": _S for c in has}) for k, has in enumerate(ink, 1) if has})
+
+
+def short_form(ink, wide):
+    """The short way: for each row with writing, a list with one entry for each column (or, with one column,
+    just what's in it). Much less for the AI to write than a name for every box, so much quicker."""
+    one = {"type": "array", "items": _S, "minItems": wide, "maxItems": wide} if wide > 1 else _S
+    return _form(**{f"r{k}": one for k, has in enumerate(ink, 1) if has})
+
+
+def rows_short(raw, ink, wide):
+    """-> ([[box, ...] for each row], whole, misplaced). misplaced: something was given for a box with no
+    writing in it, so the list may be a column out; then it's read the keyed way instead."""
+    d, whole = _parts(raw)
+    out, misplaced = [], False
+    for r, has in enumerate(ink, 1):
+        said = d.get(f"r{r}")
+        if wide == 1 and isinstance(said, str):
+            said = [said]
+        if not has:
+            out.append([""] * wide)
+            continue
+        if not isinstance(said, list) or len(said) != wide:
+            whole = False
+            out.append([""] * wide)
+            continue
+        said = [_one(v) for v in said]
+        misplaced = misplaced or any(v for c, v in enumerate(said) if c not in has)
+        out.append([v if c in has else "" for c, v in enumerate(said)])
+    return out, whole, misplaced
 
 
 def heads_form(many):
@@ -929,12 +968,23 @@ def heads_picture(grid, boxes):
 # ---------------------------------------------------------------------------
 # what the AI says
 # ---------------------------------------------------------------------------
+SHORT_FIRST = True
+ROOM_LEAST = 6144
+SHORT_MISSED = []       # (rows, whole, cut short, misplaced) each time the short way wasn't used (for the tests)
+
+
 def room(picture, boxes):
     """How much room the AI needs: for the picture, what it's asked, and its answer. More than it needs
-    doesn't all fit on an 8 GB graphics card, which makes it a third slower. -> (all of it, the answer)"""
-    answer = 350 + boxes * 16
+    doesn't all fit on an 8 GB graphics card, which makes it a third slower. -> (all of it, the answer).
+    boxes of 1000 or more is the short way (short_form): the boxes, plus 1000 times how many columns."""
+    if boxes >= 1000:           # the short way: boxes + 1000 x how many columns
+        wide, boxes = divmod(boxes, 1000)
+        answer = 250 + boxes * 7 + 60 * (boxes // max(1, wide) + 1)
+    else:
+        answer = 350 + boxes * 16
     total = picture.width * picture.height // 1000 + 900 + answer
-    return next((n for n in (4096, 6144, 8192, 10240) if n >= total), 12288), answer
+    # one size for every question on a page: a change of size loads the AI again (10-25 s each time)
+    return next((n for n in (ROOM_LEAST, 8192, 10240) if n >= total), 12288), answer
 
 
 def _one(said):
@@ -996,6 +1046,13 @@ def read_rows(grid, rows, some, ask, only=None):
         return [[""] * len(use) for _ in some], True
     picture = piece(grid, rows, some, only)
     best = None
+    if SHORT_FIRST and len(use) > 1:      # names stay keyed: short, some were left out
+        said, short = ask(ONE if len(use) == 1 else SHORT, picture, short_form(ink, len(use)),
+                          sum(map(len, ink)) + 1000 * len(use))
+        got, whole, misplaced = rows_short(said, ink, len(use))
+        if whole and not short and not misplaced and (len(some) < 8 or not from_bars(got)):
+            return got, True
+        SHORT_MISSED.append((len(some), whole, short, misplaced))
     for asked in (ink, [list(range(len(use)))] * len(some)):
         said, short = ask(BODY, picture, body_form(asked), sum(map(len, asked)))
         got, whole = rows_from(said, ink, len(use))

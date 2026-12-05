@@ -446,6 +446,37 @@ def repeats(text):
     return False
 
 
+CARD_ROOM = 6144        # the most room asked for that's known to fit with all of the AI on an 8 GB card
+_WHOLE = {"no": False}
+
+
+def _free_on_card():
+    """MB free on the NVIDIA graphics card, or 0 when it can't be told (another make, or no card)."""
+    try:
+        r = subprocess.run(["nvidia-smi", "--query-gpu=memory.free", "--format=csv,noheader,nounits"],
+                           capture_output=True, text=True, timeout=10, **_NOWIN)
+        return int(r.stdout.split()[0]) if r.returncode == 0 else 0
+    except (OSError, ValueError, IndexError, subprocess.SubprocessError):
+        return 0
+
+
+def _whole_on_card(ctx):
+    """Put all of the AI on the graphics card? Ollama keeps some of it on the processor to be safe, and
+    then it writes half as fast (2026-12-05, an 8 GB card: 30 a second, all of it: 56). Only when it
+    surely fits: the room asked for is small, and it's already all there or there's room for it."""
+    if _WHOLE["no"] or ctx > CARD_ROOM:
+        return False
+    try:
+        with ai._api("/api/ps", None, timeout=10) as r:
+            for m in json.loads(r.read()).get("models", []):
+                if m.get("name") == MODEL or m.get("model") == MODEL:
+                    if m.get("size_vram", 0) >= m.get("size", 1):
+                        return True
+    except Exception:
+        pass
+    return _free_on_card() >= MODEL_GB * 1024 + 1100
+
+
 def ask_ai(prompt, image, form, ctx, most):
     """Ask the AI on this PC. -> (its answer, was it cut short?). Trouble is a HandError."""
     message = {"role": "user", "content": prompt}
@@ -455,6 +486,8 @@ def ask_ai(prompt, image, form, ctx, most):
             "options": {"temperature": 0, "num_ctx": ctx, "num_predict": most}}
     if form:
         body["format"] = form
+    if _whole_on_card(ctx):
+        body["options"]["num_gpu"] = 999
     for go in (1, 2):
         try:
             if not ai.start_ollama():       # another app closing may have stopped it
@@ -464,12 +497,16 @@ def ask_ai(prompt, image, form, ctx, most):
             break
         except urllib.error.HTTPError as ex:
             said = ex.read().decode("utf8", "replace")[:300]
+            if body["options"].pop("num_gpu", None):        # all of it didn't fit after all: as Ollama likes
+                _WHOLE["no"] = True
             if go == 2:
                 if "memory" in said.lower():
                     raise HandError("There wasn't enough free memory for the AI. Close other programs "
                                     "and try again.") from None
                 raise Stuck("The AI had trouble with this page. Try again.") from None
         except (OSError, ValueError):
+            if body["options"].pop("num_gpu", None):
+                _WHOLE["no"] = True
             if go == 2:
                 raise HandError("The AI on this PC didn't answer. Try again, or restart the PC.") from None
         time.sleep(2)
