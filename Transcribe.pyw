@@ -32,6 +32,7 @@ import pagefonts  # noqa: E402
 import webrecipe as web  # noqa: E402
 import printrecipe  # noqa: E402
 import scanrecipe  # noqa: E402
+import talking  # noqa: E402  (talk, and it types: 1.10.0)
 import freezes  # noqa: E402  (noticing a freeze or a crash, shared with CleanListen)
 
 
@@ -102,6 +103,13 @@ HAND_CARD = {
     "table": "Account books, records or lists, put in rows and columns for Excel. Choose photos, scans or "
              "a PDF. It all stays on this PC."}
 WEB_HELP = "Click in the recipe to change it. Press Tab between an amount and its ingredient."
+# talking (1.10.0)
+TALK_HELP = ("Press Start talking and speak. Your words are typed where the cursor is, after each pause. Click in "
+             "the page to fix a word or to talk somewhere else. Pick a line's style, the font and the size above it.")
+TALK_IDLE = "Say “new paragraph” to start a new one. Nothing you say is sent anywhere."
+TALK_LISTENING = "Listening… speak now. Say “new paragraph” to start a new one."
+TALK_SILENT = ("No sound is coming from the microphone. Check that it's plugged in and turned on, and that Windows "
+               "lets desktop apps use it (Settings, Privacy & security, Microphone).")
 
 
 def documents():
@@ -238,12 +246,14 @@ class App(tk.Tk):
         CL.style(self, s)
 
     def destroy(self):
+        self._talk_stop()
         self._hand_keep()
         if getattr(self, "watch", None):     # stops the freeze watcher; the crash log is closed
             self.watch.stop()
         super().destroy()
 
     def _new_page(self, title, subtitle="", name=""):
+        self._talk_stop()               # the microphone is never left listening to a page that's gone
         if getattr(self, "watch", None):
             self.watch.doing["page"] = title
         for seq in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
@@ -403,6 +413,7 @@ class App(tk.Tk):
         return "Text, handwriting, tables and recipes"
 
     def show_setup(self, step=1):
+        self._talk_stop()
         if getattr(self, "watch", None):
             self.watch.doing["page"] = APP
         for seq in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
@@ -474,6 +485,28 @@ class App(tk.Tk):
         self.web_btn.pack(pady=(X(8), 0))
         self.scan_btn = look.Pill(btns, "Scan a recipe", self.start_scan, kind="secondary", size=11, pad=(18, 8))
         self.scan_btn.pack(pady=(X(8), 0))
+
+        # talk, and it types (1.10.0; the owner, 2026-12-05: "if people had a mic that they could talk and
+        # transcribe would put text? in any font?")
+        drop = look.Card(sp.pane(1), fill=SOFT, edge=SOFT_EDGE, radius=16, pad=(20, 18))
+        drop.pack(fill="x", padx=(0, X(4)), pady=(X(12), 0))
+        look.Badge(drop.body, "mic", size=54, icon_size=20).pack(side="left")
+        words = tk.Frame(drop.body, bg=SOFT)
+        words.pack(side="left", fill="x", expand=True, padx=(X(16), X(12)))
+        tk.Label(words, text="Talk and it types", bg=SOFT, fg=INK, font=(HEAD, 13), anchor="w").pack(anchor="w")
+        tk.Label(words, text="Talk into a microphone and your words are typed onto a page. Then choose the font and "
+                 "size, fix any word, and save it for Word or as a PDF. Nothing is sent anywhere.", bg=SOFT, fg=MUTED,
+                 font=(FONT, 9), anchor="w", wraplength=X(245), justify="left").pack(anchor="w", pady=(X(2), 0))
+        btns = tk.Frame(drop.body, bg=SOFT)
+        btns.pack(side="right", before=words)
+        self.talk_start_btn = look.Pill(btns, "Start talking", self.start_talk, size=11, pad=(18, 10))
+        self.talk_start_btn.pack(fill="x")
+        before = talking.last(st.get("last_talk"))
+        self.talk_last_btn = None
+        if before:
+            self.talk_last_btn = look.Pill(btns, "Open the last one", lambda: self.start_talk(before),
+                                           kind="secondary", size=11, pad=(18, 8))
+            self.talk_last_btn.pack(pady=(X(8), 0))
         sp.refresh()
         sp.go(1)
 
@@ -631,6 +664,8 @@ class App(tk.Tk):
             self._hand_printed(*msg[1:])
         elif kind == "web_need_ai":
             self._web_need_ai()
+        elif kind == "talk_ready":
+            self._open_talk(msg[1])
         elif kind == "web_failed":
             self.show_web()
             messagebox.showerror(f"{APP} couldn't get the recipe", msg[1])
@@ -820,8 +855,9 @@ class App(tk.Tk):
                                                          "\nth\t" in "\n" + q.text) for q in pages)
         # on a short screen with bigger text, the help line gives its room to the page
         tight = self.minsize()[1] < X(600)
-        p = self._new_page("Your recipe" if pages[n].web else HAND_TITLES[kind],
-                           "" if tight else WEB_HELP if pages[n].web else HAND_HELP[kind])
+        spoken = pages[n].spoken
+        p = self._new_page("What you said" if spoken else "Your recipe" if pages[n].web else HAND_TITLES[kind],
+                           "" if tight else TALK_HELP if spoken else WEB_HELP if pages[n].web else HAND_HELP[kind])
         self.hand_n, page = n, pages[n]
         bar = tk.Frame(p, bg=BG)
         bar.pack(fill="x", pady=(0, X(8)))
@@ -859,6 +895,8 @@ class App(tk.Tk):
             name, count = "", count.rstrip(" \u00b7")
         tk.Label(bar, text=count + name, bg=BG, fg=INK,
                  font=(HEAD, 10)).pack(side="left", padx=(X(8) if count else 0, 0))
+        if spoken:                      # one page, named in the title already
+            bar.pack_forget()
         self.hand_note = tk.Label(p, text="", bg=YELLOW, fg=INK, font=(FONT, 9), padx=X(10), pady=X(4),
                                   anchor="w", justify="left", wraplength=self._wide(780) - 2 * X(10))
 
@@ -934,9 +972,17 @@ class App(tk.Tk):
             btns += [("Add row", lambda: self.hand_grid.add_row()), ("Add column", lambda: self.hand_grid.add_column()),
                      ("Remove row", lambda: self._hand_remove("row")),
                      ("Remove column", lambda: self._hand_remove("column"))]
+        if spoken:                      # nothing to check it against: Start / Stop talking instead
+            btns = []
         room = self.minsize()[0] - 2 * X(34) - X(12)
         self._hand_tools(tools, btns, room if table or alone else room // 2 - X(8),
-                         () if table else (self._font_choice, self._size_choice))
+                         () if table else (self._talk_controls, self._font_choice, self._size_choice) if spoken
+                         else (self._font_choice, self._size_choice))
+        self.talk_says = None
+        if spoken:
+            self.talk_says = tk.Label(p, text=TALK_IDLE, bg=BG, fg=MUTED, font=(FONT, 9), anchor="w", justify="left",
+                                      wraplength=self._wide(780))
+            self.talk_says.pack(fill="x", pady=(0, X(6)), before=both)
         self._hand_review_bar(p, page)
 
         self.hand_canvas = None
@@ -976,6 +1022,10 @@ class App(tk.Tk):
             box.grid(row=1, column=c_at, sticky="nsew", padx=(side, 0))
             box.mark_added(page.review.get("added", ()))
             self.hand_was = box.get()
+            if spoken:                  # what's said goes after what's there, until they click somewhere else
+                box.text.mark_set("insert", "end-1c")
+                box.text.see("insert")
+                box.text.focus_set()
             self._hand_marks()
             if alone:
                 self._hand_im, self._hand_tok = None, None
@@ -1687,6 +1737,151 @@ class App(tk.Tk):
                                 "charts") + " couldn't be included. The original file may have been moved, or its place on the "
                                 "page couldn't be found. Any caption is in its place.")
         return self.hand_saved
+
+    # ---------- talk, and it types (talking.py, 1.10.0) ----------
+    def start_talk(self, page=None, asked=False):
+        """A page to talk onto: `page` (the last one, opened again) or a new one. The first time, the speech
+        add-on and the listening model are got first, once they say yes."""
+        if not talking.ready():
+            if not asked:
+                mb = talking.download_mb()
+                if not messagebox.askyesno(APP, "Talking needs a listening model on this PC. " + (
+                        f"It's a one-time download of about {mb} MB." if mb else
+                        "It's copied from CleanListen or CleanView, so nothing is downloaded.") + "\n\nGet it now?"):
+                    return
+            save_settings(self.settings)
+            self.hand_again = self.web_busy = False
+            self.hand_before = []
+            self.show_working("Getting talking ready…", "This happens only once. Nothing you say is ever sent "
+                              "anywhere.")
+            self.pause_btn.pack_forget()
+            threading.Thread(target=self._talk_ready_thread, args=(self.job, page), daemon=True).start()
+            return
+        self._open_talk(page)
+
+    def _talk_ready_thread(self, job, page):
+        send = lambda msg: self._send(job, msg)   # noqa: E731
+        with freezes.awake():
+            try:
+                talking.get_ready(lambda f, m: send(("progress", f, m)), lambda: self.job != job)
+                send(("talk_ready", page))
+            except hand.Stopped:
+                pass
+            except hand.HandError as ex:
+                send(("error", str(ex), ""))
+            except Exception:
+                send(("error", talking.TROUBLE, traceback.format_exc()))
+
+    def _open_talk(self, page=None):
+        """The page to talk onto. A new one starts listening straight away (they pressed Start talking)."""
+        self.hand_pages, self.hand_n, self.hand_saved = [page or talking.TalkPage()], 0, None
+        self.show_hand(0)
+        if page is None:
+            self._talk_start()
+
+    def _talk_controls(self, frame):
+        """Start / Stop talking, and a bar showing how loud the microphone hears them."""
+        X = self._px
+        hold = tk.Frame(frame, bg=BG)
+        self.talk_btn = look.Pill(hold, "Start talking", self._talk_toggle, icon="mic", size=10, pad=(14, 6))
+        self.talk_btn.pack(side="left")
+        self.talk_level = tk.Canvas(hold, width=X(64), height=X(8), bg=LINE, highlightthickness=0)
+        self.talk_level.pack(side="left", padx=(X(8), X(10)))
+        return hold
+
+    def _talk_toggle(self):
+        if getattr(self, "listener", None) is not None:
+            self._talk_stop()
+        else:
+            self._talk_start()
+
+    def _talk_start(self):
+        if getattr(self, "listener", None) is not None or not getattr(self, "talk_btn", None) or \
+                not self.talk_btn.winfo_exists():
+            return
+        q = queue.Queue()
+        lis = self.listener = talking.Listener(lambda k, v: q.put((k, v)))
+        self._talk_show("stop", "Stop talking", "Getting ready to listen…")
+        self.after(80, self._talk_poll, lis, q)
+
+    def _talk_stop(self):
+        """Stop listening. What they were saying when they stopped is still typed, if the page is still here."""
+        lis = getattr(self, "listener", None)
+        if lis is None:
+            return
+        lis.stop()
+        self.listener = None
+        self._talk_show("mic", "Start talking", TALK_IDLE)
+        self._talk_level(0.0)
+
+    def _talk_show(self, icon, text, says):
+        btn, lbl = getattr(self, "talk_btn", None), getattr(self, "talk_says", None)
+        try:
+            if icon and btn is not None and btn.winfo_exists():
+                btn.config(icon=icon, text=text)
+            if says and lbl is not None and lbl.winfo_exists():
+                lbl.config(text=says)
+        except tk.TclError:
+            pass
+
+    def _talk_level(self, loud):
+        cv = getattr(self, "talk_level", None)
+        try:
+            if cv is not None and cv.winfo_exists():
+                cv.delete("all")
+                w, h = int(cv.cget("width")), int(cv.cget("height"))
+                if loud > 0.01:
+                    cv.create_rectangle(0, 0, max(2, round(w * loud)), h, fill=ACCENT, width=0)
+        except tk.TclError:
+            pass
+
+    def _talk_poll(self, lis, q):
+        """What the listener sends, until it has stopped (after Stop, its last words still come)."""
+        done = False
+        try:
+            while True:
+                kind, value = q.get_nowait()
+                now = lis is getattr(self, "listener", None)
+                if kind == "level" and now:
+                    self._talk_level(value)
+                elif kind == "ready" and now:
+                    self._talk_show(None, None, TALK_LISTENING)
+                elif kind == "silent" and now:
+                    self._talk_show(None, None, TALK_SILENT)
+                elif kind == "words":
+                    self._talk_type(value)
+                elif kind == "trouble":
+                    words, details = value
+                    if details:
+                        self._poll_error(details)
+                    if now:
+                        self._talk_stop()
+                    messagebox.showerror(f"{APP} couldn't listen", words)
+                elif kind == "stopped":
+                    done = True
+        except queue.Empty:
+            pass
+        if not done:
+            self.after(80, self._talk_poll, lis, q)
+        elif lis is getattr(self, "listener", None):          # it stopped by itself
+            self.listener = None
+            self._talk_show("mic", "Start talking", TALK_IDLE)
+            self._talk_level(0.0)
+
+    def _talk_type(self, parts):
+        """Type what was heard on the page showing, if it's still the spoken page, and keep it at once."""
+        box = getattr(self, "hand_box", None)
+        try:
+            page = self.hand_pages[self.hand_n]
+            if not page.spoken or not isinstance(box, docbox.DocBox) or not box.winfo_exists():
+                return
+        except (IndexError, tk.TclError):
+            return
+        if box.add_spoken(parts):
+            self._hand_keep()
+            if self.settings.get("last_talk") != page.stamp:      # "Open the last one" on the start page
+                self.settings["last_talk"] = page.stamp
+                save_settings(self.settings)
 
     # ---------- a recipe from a website ----------
     def show_web(self, *_):

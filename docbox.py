@@ -383,6 +383,40 @@ class DocBox(tk.Frame):
             self.changed()
         return "break"
 
+    # ---------- words said into the microphone (talking.py) ----------
+    def add_spoken(self, parts):
+        """Type what was heard where the cursor is, as if typed there: a space between it and the words around
+        it, in that line's style. "\n" in parts starts a new paragraph, as Enter does. False while a table is open."""
+        t = self.text
+        if self.grid_box is not None:
+            return False
+        if t.tag_ranges("sel"):
+            t.tag_remove("sel", "1.0", "end")
+        for said in parts:
+            if said == "\n":
+                self._enter()
+                continue
+            style = self._style_at(self._now())
+            if style in (*documents.ROWS, "pic"):        # never inside a table row or a picture's caption:
+                t.mark_set("insert", "insert lineend")     # a new paragraph after it
+                t.insert("insert", "\n")
+                style = "p"
+                self._set(self._now(), self._now(), style)
+            start = t.compare("insert", "==", "insert linestart")
+            before = "" if start else t.get("insert-1c")
+            after = t.get("insert")
+            gap = "" if start or before.isspace() else " "
+            tail = "" if after in ("", "\n") or after.isspace() or said[-1:].isspace() else " "
+            t.insert("insert", gap + said + tail, (style,))
+            if tail:
+                t.mark_set("insert", "insert-1c")
+        t.edit_separator()
+        t.see("insert")
+        self.tidy()
+        self._where()
+        self.changed()
+        return True
+
     # ---------- a table in boxes ----------
     def _table_lines(self):
         """(the first line, how many) of the table they're in, or None."""

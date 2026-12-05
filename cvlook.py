@@ -30,6 +30,7 @@ ICONS = {"folder": "", "video": "", "check": "", "next": "",
          "health": "", "smile": "", "cup": "", "star": "",
          "music": "", "pc": "", "chat": "", "cloud": "",
          "spark": "", "down": "", "close": "", "info": "", "sun": "", "moon": ""}
+ICONS.update(mic="", stop="")         # Transcribe's talking (talking.py)
 
 C = dict(bg="#F6F3EE", card="#FFFFFF", ink="#22201E", muted="#77716A", faint="#A39C93",
          line="#E6E0D7", accent="#2F6F62", accent_dk="#245A4F", tint="#EAF2EF",
@@ -243,7 +244,7 @@ class Pill(tk.Canvas):
     def configure(self, cnf=None, **kw):
         cnf = dict(cnf or {}, **kw)
         mine = False
-        for k in ("text", "state", "command", "kind"):
+        for k in ("text", "state", "command", "kind", "icon"):
             if k in cnf:
                 setattr(self, "_" + k, cnf.pop(k))
                 mine = True

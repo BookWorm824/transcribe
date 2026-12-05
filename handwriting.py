@@ -149,6 +149,7 @@ class Page:
     been, and `before` the page as it was before the last one, to put back."""
 
     joins, web = True, False
+    spoken = False              # said into the microphone (talking.py): also `web`, as it has no picture
 
     def __init__(self, path, n, of, file_id):
         self.path, self.n, self.of, self.file_id = str(path), n, of, file_id
@@ -947,6 +948,8 @@ SAVED_AS = {".txt": " (plain text)", ".xlsx": " (spreadsheet)", ".docx": " (type
 
 
 def out_name(pages, ending=".txt"):
+    if getattr(pages[0], "spoken", False):      # named after its first words (talking.py)
+        return pages[0].name() + ending
     if pages[0].web:            # named after the recipe, in letters Windows allows
         first = next((what["title"] for kind, what, _ in layouts.together(pages) if kind == "recipe"), "")
         name = "".join(" " if c in '<>:"/\\|?*' or ord(c) < 32 else c for c in first)
