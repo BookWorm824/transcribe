@@ -273,6 +273,25 @@ class Microphone:
 QUIET_END = 0.7                 # a pause this long ends a piece
 LONGEST = 20.0                  # a piece is heard after this long anyway
 BEFORE = 0.3                    # sound kept from before the speaking started (its first letter)
+SENSITIVITY = 0.5               # the slider's middle: what 1.10.0 had
+LEVEL_TOP = 3000.0              # the loudness that fills the level bar
+
+
+def needed(floor, sensitivity=SENSITIVITY):
+    """How loud a piece must be to count as speech, over the room's own noise (floor). More sensitive: quieter
+    speech counts, and so does more of the room's noise (the owner, 2026-12-05: "a microphone sensitvity slider").
+    At 0.5: 3 times the noise, and at least 250 (of 32768)."""
+    s = min(1.0, max(0.0, float(sensitivity)))
+    return max(floor * (4.5 - 3.0 * s), 250.0 * 4.0 ** (1.0 - 2.0 * s))
+
+
+def louder(samples):
+    """A quiet microphone's speech made louder for the model (never more than 8 times, never clipped)."""
+    import numpy as np
+    top = float(np.max(np.abs(samples))) if len(samples) else 0.0
+    return samples * min(8.0, 0.5 / top) if 0.0 < top < 0.25 else samples
+
+
 SPOKE = 3                       # pieces loud enough to be speech, for it to be heard (0.3 s)
 LOUDEST = 32768.0
 
@@ -281,28 +300,35 @@ class Listener:
     """Listens until stop(). say(kind, value) is called from its threads with:
     "ready" (listening now), "level" (0-1, how loud), "words" (a list from pieces()), "silent" (no sound at all
     from the microphone for a few seconds), "trouble" ((words for them, details for the error file or "")),
-    "stopped".
-    mic: something with read()/close() (a Microphone, unless a test gives another)."""
+    "stopped". pause(True / False): Pause and Resume (the owner, 2026-12-05: "maybe a pause button too"). While paused
+    nothing is heard, and its own microphone is closed (Windows shows it isn't in use); the listening model stays
+    loaded, so Resume carries on at once. What was being said when Pause was pressed is still typed.
+    mic: something with read()/close() (a Microphone, unless a test gives another). sensitivity: 0 to 1 (see
+    needed()); it can be changed while it listens. "level" is (how loud, where speech starts), each 0 to 1."""
 
-    def __init__(self, say, mic=None, rec=None):
-        self.say, self.mic, self.rec = say, mic, rec
-        self.quit = threading.Event()
+    def __init__(self, say, mic=None, rec=None, sensitivity=SENSITIVITY):
+        self.say, self.mic, self.rec, self.sensitivity = say, mic, rec, sensitivity
+        self.quit, self.paused = threading.Event(), threading.Event()
         self.todo = queue.Queue()
         threading.Thread(target=self._listen, daemon=True, name="talking: listen").start()
 
     def stop(self):
         self.quit.set()
 
+    def pause(self, on=True):
+        (self.paused.set if on else self.paused.clear)()
+
     def _listen(self):
         import numpy as np
         hearing = None
         try:
             if self.rec is None:
-                self.say("level", 0.0)
+                self.say("level", (0.0, 0.0))
                 self.rec = recognizer()
             if self.quit.is_set():          # stopped while it was getting ready: the microphone isn't opened
                 return
-            if self.mic is None:
+            own = self.mic is None          # opened here, so closed while paused and opened again after
+            if own and not self.paused.is_set():
                 self.mic = Microphone()
             hearing = threading.Thread(target=self._hear, daemon=True, name="talking: hear")
             hearing.start()
@@ -310,6 +336,21 @@ class Listener:
             floor, talking, quiet, kept, piece, silent_for, spoke = None, False, 0.0, [], [], 0.0, 0
             keep = max(1, round(BEFORE / PIECE))
             while not self.quit.is_set():
+                if self.paused.is_set():
+                    if talking and spoke >= SPOKE:
+                        self.todo.put(np.concatenate(piece) / LOUDEST)  # what they were saying when they paused
+                    talking, kept, piece, spoke, silent_for = False, [], [], 0, 0.0
+                    if own and self.mic is not None:
+                        self.mic.close()
+                        self.mic = None
+                    elif not own and self.mic.read() is None and getattr(self.mic, "finished", False):
+                        break                           # a test's stand-in, played on while paused
+                    if own:
+                        time.sleep(0.05)
+                    continue
+                if self.mic is None:                    # Resume
+                    self.mic = Microphone()
+                    self.say("ready", None)
                 raw = self.mic.read()
                 if raw is None:
                     if self.mic is not None and getattr(self.mic, "finished", False):
@@ -319,14 +360,15 @@ class Listener:
                 if not len(x):
                     continue
                 loud = float(np.sqrt(np.mean(x * x)))
-                self.say("level", min(1.0, loud / 3000.0))
                 silent_for = silent_for + PIECE if loud < 1.0 else 0.0
                 if silent_for >= 4.0 and silent_for - PIECE < 4.0:
                     self.say("silent", None)
                 floor = loud if floor is None else floor
                 if not talking:
                     floor = min(loud, 0.9 * floor + 0.1 * loud) if loud < floor * 2.5 else floor
-                speaking = loud > max(floor * 3.0, 250.0)
+                need = needed(floor, self.sensitivity)
+                speaking = loud > need
+                self.say("level", (min(1.0, loud / LEVEL_TOP), min(1.0, need / LEVEL_TOP)))
                 if not talking:
                     kept = (kept + [x])[-keep:]
                     if speaking:
@@ -364,7 +406,7 @@ class Listener:
             if samples is None:
                 return
             try:
-                said = hear(self.rec, samples)
+                said = hear(self.rec, louder(samples))
             except Exception:
                 continue
             if said:

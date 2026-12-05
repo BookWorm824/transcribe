@@ -108,6 +108,7 @@ TALK_HELP = ("Press Start talking and speak. Your words are typed where the curs
              "the page to fix a word or to talk somewhere else. Pick a line's style, the font and the size above it.")
 TALK_IDLE = "Say “new paragraph” to start a new one. Nothing you say is sent anywhere."
 TALK_LISTENING = "Listening… speak now. Say “new paragraph” to start a new one."
+TALK_PAUSED = "Paused. The microphone is off. Press Resume to carry on talking."
 TALK_SILENT = ("No sound is coming from the microphone. Check that it's plugged in and turned on, and that Windows "
                "lets desktop apps use it (Settings, Privacy & security, Microphone).")
 
@@ -582,10 +583,9 @@ class App(tk.Tk):
         self.back_btn = ttk.Button(self.footer, text="← Back", style="Plain.TButton",
                                    command=self.cancel)
         self.back_btn.pack(side="right", padx=(0, 10))
-        # the empty space (the tester, 2026-11-07), 50% bigger (2026-11-15), with CleanView's little cleaner
-        # sweeping it (the owner, 2026-11-15: "Yes, all apps")
-        LOGO.put_logo(p, "cleanread.ico", BG, LOGO.WORKING_LOGO, sweeper=True,
-                      paused=lambda: bool(getattr(self, "paused", False)))   # he leans on his broom
+        # the empty space (the tester, 2026-11-07), 50% bigger (2026-11-15): Transcribe's own logo, without the
+        # cleaning apps' little cleaner (the owner, 2026-12-05: "the cleaning man i still in transcribe")
+        LOGO.put_logo(p, "cleanread.ico", BG, LOGO.WORKING_LOGO)
 
     def toggle_pause(self):
         """Pause or carry on. The check waits at its next step (a question the AI is already
@@ -1106,7 +1106,7 @@ class App(tk.Tk):
         return hold, box
 
     def _font_choice(self, frame):
-        hold, self.font_box = self._choice(frame, "Font", pagefonts.here(), self._page_font()[0], 17,
+        hold, self.font_box = self._choice(frame, "Font", pagefonts.here(), self._page_font()[0], 19,
                                            lambda v: self._set_page_font("page_font", v))
         return hold
 
@@ -1780,14 +1780,44 @@ class App(tk.Tk):
             self._talk_start()
 
     def _talk_controls(self, frame):
-        """Start / Stop talking, and a bar showing how loud the microphone hears them."""
+        """Start / Stop talking, Pause / Resume, and a bar showing how loud the microphone hears them."""
         X = self._px
         hold = tk.Frame(frame, bg=BG)
         self.talk_btn = look.Pill(hold, "Start talking", self._talk_toggle, icon="mic", size=10, pad=(14, 6))
         self.talk_btn.pack(side="left")
-        self.talk_level = tk.Canvas(hold, width=X(64), height=X(8), bg=LINE, highlightthickness=0)
+        # (the owner, 2026-12-05: "maybe a pause button too"): always there, so the line never moves; usable while
+        # listening. "Resume" fits in its place.
+        self.talk_paused = False
+        self.talk_pause_btn = look.Pill(hold, "Resume", self._talk_pause, kind="secondary", size=10, pad=(12, 6))
+        self.talk_pause_btn.pack(side="left", padx=(X(6), 0))
+        self.talk_pause_btn.config(state="disabled")
+        # the line is measured with the longer word; then it says what it does now
+        self.after_idle(lambda: self._talk_pause_shows("Resume" if self.talk_paused else "Pause", "normal" if getattr(
+            self, "listener", None) is not None else "disabled"))
+        self.talk_level = tk.Canvas(hold, width=X(90), height=X(8), bg=LINE, highlightthickness=0)
         self.talk_level.pack(side="left", padx=(X(8), X(10)))
+        # how quiet speech may be (the owner, 2026-12-05: "a microphone sensitvity slider"); the line on the bar
+        # above is where speech starts counting
+        tk.Label(hold, text="Sensitivity", bg=BG, fg=MUTED, font=(FONT, 9)).pack(side="left")
+        self.talk_sens = ttk.Scale(hold, from_=0.0, to=1.0, orient="horizontal", length=X(100),
+                                   value=self._talk_sensitivity(), command=self._talk_sensitivity_set)
+        self.talk_sens.pack(side="left", padx=(X(4), X(10)))
+        self.talk_sens.bind("<MouseWheel>", lambda e: "break")     # the wheel never moves it by accident
+        self.talk_sens.bind("<ButtonRelease-1>", lambda e: save_settings(self.settings))
         return hold
+
+    def _talk_sensitivity(self):
+        try:
+            return min(1.0, max(0.0, float(self.settings.get("talk_sensitivity", talking.SENSITIVITY))))
+        except (TypeError, ValueError):
+            return talking.SENSITIVITY
+
+    def _talk_sensitivity_set(self, value):
+        """Used at once, even while listening; kept for next time (saved when the mouse lets go)."""
+        self.settings["talk_sensitivity"] = round(float(value), 2)
+        lis = getattr(self, "listener", None)
+        if lis is not None:
+            lis.sensitivity = self.settings["talk_sensitivity"]
 
     def _talk_toggle(self):
         if getattr(self, "listener", None) is not None:
@@ -1800,7 +1830,9 @@ class App(tk.Tk):
                 not self.talk_btn.winfo_exists():
             return
         q = queue.Queue()
-        lis = self.listener = talking.Listener(lambda k, v: q.put((k, v)))
+        lis = self.listener = talking.Listener(lambda k, v: q.put((k, v)), sensitivity=self._talk_sensitivity())
+        self.talk_paused = False
+        self._talk_pause_shows("Pause", "normal")
         self._talk_show("stop", "Stop talking", "Getting ready to listen…")
         self.after(80, self._talk_poll, lis, q)
 
@@ -1811,8 +1843,29 @@ class App(tk.Tk):
             return
         lis.stop()
         self.listener = None
+        self.talk_paused = False
+        self._talk_pause_shows("Pause", "disabled")
         self._talk_show("mic", "Start talking", TALK_IDLE)
         self._talk_level(0.0)
+
+    def _talk_pause(self):
+        """Pause or carry on. While paused the microphone is off and nothing is heard."""
+        lis = getattr(self, "listener", None)
+        if lis is None:
+            return
+        self.talk_paused = not self.talk_paused
+        lis.pause(self.talk_paused)
+        self._talk_pause_shows("Resume" if self.talk_paused else "Pause", "normal")
+        self._talk_show(None, None, TALK_PAUSED if self.talk_paused else TALK_LISTENING)
+        self._talk_level(0.0)
+
+    def _talk_pause_shows(self, text, state):
+        btn = getattr(self, "talk_pause_btn", None)
+        try:
+            if btn is not None and btn.winfo_exists():
+                btn.config(text=text, state=state)
+        except tk.TclError:
+            pass
 
     def _talk_show(self, icon, text, says):
         btn, lbl = getattr(self, "talk_btn", None), getattr(self, "talk_says", None)
@@ -1824,14 +1877,21 @@ class App(tk.Tk):
         except tk.TclError:
             pass
 
-    def _talk_level(self, loud):
+    def _talk_level(self, level):
+        """How loud the microphone hears them (level: a number, or (how loud, where speech starts counting)).
+        The bar is green past the line, where what's heard counts as speech."""
+        loud, mark = level if isinstance(level, tuple) else (level, 0.0)
         cv = getattr(self, "talk_level", None)
         try:
             if cv is not None and cv.winfo_exists():
                 cv.delete("all")
                 w, h = int(cv.cget("width")), int(cv.cget("height"))
                 if loud > 0.01:
-                    cv.create_rectangle(0, 0, max(2, round(w * loud)), h, fill=ACCENT, width=0)
+                    cv.create_rectangle(0, 0, max(2, round(w * loud)), h, width=0,
+                                        fill=ACCENT if loud > mark else MUTED)
+                if mark > 0:
+                    x = max(1, min(w - 2, round(w * mark)))
+                    cv.create_rectangle(x, 0, x + 1, h, fill=INK, width=0)
         except tk.TclError:
             pass
 
@@ -1842,11 +1902,12 @@ class App(tk.Tk):
             while True:
                 kind, value = q.get_nowait()
                 now = lis is getattr(self, "listener", None)
-                if kind == "level" and now:
+                paused = now and getattr(self, "talk_paused", False)
+                if kind == "level" and now and not paused:
                     self._talk_level(value)
-                elif kind == "ready" and now:
+                elif kind == "ready" and now and not paused:
                     self._talk_show(None, None, TALK_LISTENING)
-                elif kind == "silent" and now:
+                elif kind == "silent" and now and not paused:
                     self._talk_show(None, None, TALK_SILENT)
                 elif kind == "words":
                     self._talk_type(value)
@@ -1865,6 +1926,8 @@ class App(tk.Tk):
             self.after(80, self._talk_poll, lis, q)
         elif lis is getattr(self, "listener", None):          # it stopped by itself
             self.listener = None
+            self.talk_paused = False
+            self._talk_pause_shows("Pause", "disabled")
             self._talk_show("mic", "Start talking", TALK_IDLE)
             self._talk_level(0.0)
 

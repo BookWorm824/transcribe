@@ -356,8 +356,135 @@ def test_words_typed_where_the_cursor_is():
         assert changed
     finally:
         root.destroy()
+        del box
+        # the window's leftovers are tidied here, on its own thread: a listener's thread tidying them later crashes
+        __import__("gc").collect()
 
 
 def test_version_lists_talking():
     v = json.loads((ROOT / "version.json").read_text("utf8"))
     assert "talking.py" in v["files"]
+
+
+# ---------- sensitivity (the slider) ----------
+def test_needed_follows_the_slider():
+    assert K.needed(50, 0.5) == pytest.approx(250.0)            # what 1.10.0 had
+    assert K.needed(200, 0.5) == pytest.approx(600.0)
+    quiet_room = [K.needed(50, s) for s in (0.0, 0.25, 0.5, 0.75, 1.0)]
+    assert quiet_room == sorted(quiet_room, reverse=True)       # more sensitive: quieter speech counts
+    assert K.needed(50, -3) == K.needed(50, 0.0) and K.needed(50, 9) == K.needed(50, 1.0)
+
+
+def test_quiet_speech_made_louder_for_the_model():
+    x = np.full(100, 0.05)
+    assert np.max(K.louder(x)) == pytest.approx(0.4)            # at most 8 times
+    assert np.max(K.louder(np.full(100, 0.2))) == pytest.approx(0.5)
+    loud = np.full(100, 0.6)
+    assert K.louder(loud) is loud and not K.louder(np.zeros(10)).any()
+
+
+def _quiet_talk(sensitivity):
+    soft = lambda s: np.sin(np.arange(int(16000 * s)) / 4) * 400        # noqa: E731  (rms ~280)
+    events, mic, rec = [], FakeMic([quiet(0.5), soft(1.5), quiet(1.2)]), FakeRec()
+    K.Listener(lambda k, v: events.append((k, v)), mic=mic, rec=rec, sensitivity=sensitivity)
+    end = time.time() + 20
+    while time.time() < end and not any(k == "stopped" for k, _ in events):
+        time.sleep(0.02)
+    return rec.heard, [v for k, v in events if k == "level"]
+
+
+def test_soft_voice_heard_only_when_sensitive_enough():
+    heard, levels = _quiet_talk(0.9)
+    assert len(heard) == 1
+    assert all(isinstance(v, tuple) and len(v) == 2 for v in levels)
+    assert _quiet_talk(0.1)[0] == []
+
+
+def test_sensitivity_changed_while_listening():
+    soft = lambda s: np.sin(np.arange(int(16000 * s)) / 4) * 400        # noqa: E731
+
+    class Slow(FakeMic):
+        def read(self, wait=1.0):
+            time.sleep(0.005)
+            return super().read(wait)
+    events, rec = [], FakeRec()
+    lis = K.Listener(lambda k, v: events.append((k, v)), mic=Slow([quiet(0.5), soft(1.5), quiet(1.5), soft(1.5),
+                                                                   quiet(1.2)]), rec=rec, sensitivity=0.1)
+    end = time.time() + 20
+    while time.time() < end and not any(k == "stopped" for k, _ in events):
+        if lis.mic is not None and lis.mic.at > 16000 * 3.5:
+            lis.sensitivity = 0.9                   # moved the slider during the gap
+        time.sleep(0.005)
+    assert len(rec.heard) == 1                      # only the second time they spoke
+
+
+# ---------- cursive fonts ----------
+def test_cursive_fonts_offered_when_on_this_pc():
+    import pagefonts as P
+    for name in ("Segoe Script", "Segoe Print", "Ink Free", "Lucida Handwriting", "Brush Script MT"):
+        assert name in P.FONTS and len(P.FONTS[name]) == 4
+    here = P.here()
+    assert P.FONT in here
+    assert all(all((P.FOLDER / f).exists() for f in P.FONTS[n]) for n in here if n != P.FONT)
+    if (P.FOLDER / "segoesc.ttf").exists():
+        assert "Segoe Script" in here and P.chosen("Segoe Script", 16) == ("Segoe Script", 16)
+
+
+# ---------- Pause / Resume ----------
+def test_pause_closes_its_own_microphone_and_resume_opens_it(monkeypatch):
+    opened = []
+
+    class Live(FakeMic):
+        """A microphone that goes on making sound (the room, and someone talking) until closed."""
+
+        def __init__(self):
+            super().__init__([quiet(0.1)])
+            opened.append(self)
+
+        def read(self, wait=1.0):
+            time.sleep(0.002)
+            return (tone(0.1) if talking_now[0] else quiet(0.1)).astype(np.int16).tobytes()
+
+    talking_now = [False]
+    monkeypatch.setattr(K, "Microphone", Live)
+    events, rec = [], FakeRec()
+    lis = K.Listener(lambda k, v: events.append((k, v)), rec=rec)
+
+    def wait(cond, sec=10):
+        end = time.time() + sec
+        while time.time() < end and not cond():
+            time.sleep(0.01)
+        return cond()
+    assert wait(lambda: any(k == "ready" for k, _ in events))
+    talking_now[0] = True
+    time.sleep(0.3)
+    lis.pause(True)                                     # in the middle of talking
+    assert wait(lambda: opened[0].closed)               # the microphone is off
+    assert wait(lambda: len(rec.heard) == 1)            # what was said before Pause is still heard
+    time.sleep(0.3)                                     # talking while paused: not heard
+    assert len(opened) == 1 and len(rec.heard) == 1
+    talking_now[0] = False
+    lis.pause(False)
+    assert wait(lambda: len(opened) == 2 and sum(k == "ready" for k, _ in events) == 2)
+    talking_now[0] = True
+    time.sleep(0.6)
+    talking_now[0] = False
+    assert wait(lambda: len(rec.heard) == 2)            # heard again after Resume
+    lis.stop()
+    assert wait(lambda: any(k == "stopped" for k, _ in events)) and opened[1].closed
+
+
+def test_paused_before_it_was_ready_never_opens_the_microphone(monkeypatch):
+    monkeypatch.setattr(K, "Microphone", lambda: pytest.fail("opened while paused"))
+    go = __import__("threading").Event()
+    monkeypatch.setattr(K, "recognizer", lambda: (go.wait(5), FakeRec())[1])     # the model takes a while to load
+    events = []
+    lis = K.Listener(lambda k, v: events.append((k, v)))
+    lis.pause(True)                                     # Pause pressed while it was getting ready
+    go.set()
+    time.sleep(0.3)
+    lis.stop()
+    end = time.time() + 10
+    while time.time() < end and not any(k == "stopped" for k, _ in events):
+        time.sleep(0.02)
+    assert any(k == "stopped" for k, _ in events) and not [v for k, v in events if k == "trouble"]
