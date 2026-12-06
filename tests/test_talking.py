@@ -41,6 +41,55 @@ def test_pieces(said, want):
     assert K.pieces(said) == want
 
 
+# ---------- punctuation said out loud (the owner, 2026-12-05: "It's not doing the quotation marks") ----------
+@pytest.mark.parametrize("said, want", [
+    # how the speech model writes it, with its own commas around the words
+    ("Open quote, my dear Mr. Bennet, comma, close quote, his lady said to him one day, open quote, have you "
+     "heard that Netherfield Park is let at last? Close quote.",
+     "“My dear Mr. Bennet,” his lady said to him one day, “Have you heard that Netherfield Park is let at last?”"),
+    ("Mr. Bennett replied that he had not, close quote.", "Mr. Bennett replied that he had not.”"),
+    ("He said, quote, no, unquote.", "He said, “No.”"),
+    ("Hello there, comma, how are you, question mark, I am fine, period, thanks.",
+     "Hello there, how are you? I am fine. Thanks."),
+    ("Stop, exclamation point.", "Stop!"),
+    ("Begin quotation, yes, end quotation.", "“Yes.”"),
+    ("Close quote.", "”"),
+    ("Open quote.", "“"),
+    ("wait dot dot dot what", "wait… what"),
+    ("open bracket see page two close bracket", "(see page two)"),
+    ("Eggs, colon, two. Milk, semicolon, one cup.", "Eggs: two. Milk; one cup."),
+    # what the speech model really wrote for Windows' voice saying it
+    ("My dear Mr. Bennett, comma. Close quote. His lady said to him one day. Open quote. Have you heard that "
+     "Netherfield Park is let at last? Question mark. Close quote.",
+     "My dear Mr. Bennett,” His lady said to him one day. “Have you heard that Netherfield Park is let at last?”"),
+    ("He said. Quote. No. Unquote. It was a long period of time. Period.",
+     "He said. “No.” It was a long period of time."),
+    # the words themselves, when that's what was meant
+    ("A period of time.", "A period of time."),
+    ("The period of time was long, period.", "The period of time was long."),
+    ("Put a comma here.", "Put a comma here."),
+    ("I need a quote for the roof.", "I need a quote for the roof."),
+    ("Hi, Mama. See? It does all of that.", "Hi, Mama. See? It does all of that."),
+])
+def test_said_punctuation(said, want):
+    assert K.pieces(said) == [want]
+
+
+@pytest.mark.parametrize("before, said, want", [
+    ("", "hello.", "Hello."),                                # a new paragraph starts with a capital
+    ("Here, can I keep my arm up?", "such a man", " Such a man"),   # a pause after a question
+    ("Done.", "next", " Next"),
+    ("He said, “", "my dear", "My dear"),                    # straight after an open quote
+    ("“Yes.”", "then", " Then"),
+    ("“Yes?”", "he said", " he said"),                       # “Have you heard?” his lady said
+    ("Dear Ann,", "thank you.", " thank you."),
+    ("at last", "?”", "?”"),                                 # marks go straight after the word
+    ("Hello ", "there", "there"),
+])
+def test_join(before, said, want):
+    assert K.join(before, said) == want
+
+
 # ---------- the spoken page ----------
 def test_page_is_kept_and_opened_again():
     p = K.TalkPage()
@@ -353,6 +402,16 @@ def test_words_typed_where_the_cursor_is():
         box.text.mark_set("insert", "1.end")            # after a title: in the title's style
         box.add_spoken(["again"])
         assert box.get()[0] == ("title", "My letter again")
+        box.text.mark_set("insert", "end-1c")           # pauses between pieces: capitals and quotes still right
+        box.add_spoken(["\n", "his lady said,"])
+        box.add_spoken(K.pieces("Open quote."))
+        box.add_spoken(K.pieces("have you heard? Close quote."))
+        box.add_spoken(["he had not."])
+        box.add_spoken(["such a man"])
+        assert box.get()[-1] == ("p", "His lady said, “Have you heard?” he had not. Such a man")
+        box.text.mark_set("insert", "end-1c linestart +3c")   # straight after "His"
+        box.add_spoken(K.pieces("comma"))
+        assert box.get()[-1][1].startswith("His, lady said")
         assert changed
     finally:
         root.destroy()

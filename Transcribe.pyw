@@ -106,8 +106,10 @@ WEB_HELP = "Click in the recipe to change it. Press Tab between an amount and it
 # talking (1.10.0)
 TALK_HELP = ("Press Start talking and speak. Your words are typed where the cursor is, after each pause. Click in "
              "the page to fix a word or to talk somewhere else. Pick a line's style, the font and the size above it.")
-TALK_IDLE = "Say “new paragraph” to start a new one. Nothing you say is sent anywhere."
-TALK_LISTENING = "Listening… speak now. Say “new paragraph” to start a new one."
+TALK_SAY = ("Say “open quote”, “close quote”, “comma”, “period”, “question mark” or “new paragraph” "
+            "to put those in.")
+TALK_IDLE = TALK_SAY + " Nothing you say is sent anywhere."
+TALK_LISTENING = "Listening… speak now. " + TALK_SAY
 TALK_PAUSED = "Paused. The microphone is off. Press Resume to carry on talking."
 TALK_SILENT = ("No sound is coming from the microphone. Check that it's plugged in and turned on, and that Windows "
                "lets desktop apps use it (Settings, Privacy & security, Microphone).")
@@ -980,8 +982,8 @@ class App(tk.Tk):
                          else (self._font_choice, self._size_choice))
         self.talk_says = None
         if spoken:
-            self.talk_says = tk.Label(p, text=TALK_IDLE, bg=BG, fg=MUTED, font=(FONT, 9), anchor="w", justify="left",
-                                      wraplength=self._wide(780))
+            self.talk_says = tk.Label(p, text=TALK_IDLE, bg=BG, fg=MUTED, font=(FONT, 9), anchor="nw", justify="left",
+                                      wraplength=self._wide(780), height=2)     # two lines always: the page never jumps
             self.talk_says.pack(fill="x", pady=(0, X(6)), before=both)
         self._hand_review_bar(p, page)
 

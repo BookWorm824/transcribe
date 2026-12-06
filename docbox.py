@@ -402,12 +402,12 @@ class DocBox(tk.Frame):
                 t.insert("insert", "\n")
                 style = "p"
                 self._set(self._now(), self._now(), style)
-            start = t.compare("insert", "==", "insert linestart")
-            before = "" if start else t.get("insert-1c")
+            import talking
+            said = talking.join(t.get("insert linestart", "insert"), said)   # spaces, and a capital after a full stop
             after = t.get("insert")
-            gap = "" if start or before.isspace() else " "
-            tail = "" if after in ("", "\n") or after.isspace() or said[-1:].isspace() else " "
-            t.insert("insert", gap + said + tail, (style,))
+            tail = ("" if after in ("", "\n") or after.isspace() or after in talking._TIGHT or said[-1:].isspace()
+                    or said[-1:] in talking._OPENS else " ")
+            t.insert("insert", said + tail, (style,))
             if tail:
                 t.mark_set("insert", "insert-1c")
         t.edit_separator()

@@ -163,16 +163,79 @@ _NEW = re.compile(r"[\s,;:]*\bnew\s+(?:paragraph|line)\b[\s,.;:!?]*", re.I)
 
 
 def pieces(text):
-    """The words heard, with "new paragraph" / "new line" as "\n": ["Dear Ann,", "\n", "Thank you."]"""
+    """The words heard, with "new paragraph" / "new line" as "\n": ["Dear Ann,", "\n", "Thank you."]
+    Punctuation said out loud ("open quote", "comma") becomes the mark itself (see punctuate)."""
     out = []
     parts = _NEW.split(" " + text.strip() + " ")
     for k, said in enumerate(parts):
-        said = said.strip()
+        said = punctuate(said)
         if said:
             out.append(said)
         if k < len(parts) - 1:
             out.append("\n")
     return out
+
+
+# Punctuation said out loud. The speech model writes its own commas and full stops around the words
+# ("Bennet, comma, close quote."), so those go with them. _UP = a capital letter comes next.
+# (the owner, 2026-12-05: "It's not doing the quotation marks" / "it missed some puctuation")
+_UP = "\x02"
+_SAID_MARKS = [
+    # (the words, the model's marks taken from just before them, what goes in their place)
+    (r"(?:open|begin|start)\s+(?:the\s+)?(?:quotes?|quotation(?:\s+marks?)?)|quote(?=.*\bunquote\b)", r"\s",
+     " “" + _UP),
+    (r"(?:close|end)\s+(?:the\s+|of\s+)?(?:quotes?|quotation(?:\s+marks?)?)|unquote", r"[\s,;:]", "” "),
+    (r"open\s+(?:brackets?|parenthes[ie]s)", r"\s", " ("),
+    (r"close\s+(?:brackets?|parenthes[ie]s)", r"[\s,;:]", ") "),
+    (r"question\s+mark", r"[\s,.;:?!]", "? " + _UP),
+    (r"exclamation\s+(?:mark|point)", r"[\s,.;:?!]", "! " + _UP),
+    (r"full\s+stop|period", r"[\s,.;:?!]", ". " + _UP),
+    (r"semi\s*-?\s*colon", r"[\s,.;:]", "; "),
+    (r"colon", r"[\s,.;:]", ": "),
+    (r"comma", r"[\s,.;:]", ", "),
+    (r"dot\s+dot\s+dot|ellipsis", r"[\s,.;:]", "… "),
+]
+_SAID = re.compile("|".join(r"(?P<m%d>%s*\b(?:%s)\b[\s,.;:]*)" % (k, before, words)
+                            for k, (words, before, _) in enumerate(_SAID_MARKS)), re.I)
+_A_WORD = re.compile(r"\b(?:a|an|the|each|every|my|your|his|her|our|their)\s*\Z", re.I)
+_TIGHT = ",.;:?!…”)"             # marks that go straight after the word before them
+_OPENS = "“("                     # marks that go straight before the word after them
+
+
+def _capital(s):
+    return re.sub(r"^([^\w]*)(\w)", lambda m: m.group(1) + m.group(2).upper(), s, count=1)
+
+
+def punctuate(said):
+    """'Open quote, my dear Mr. Bennet, comma, close quote, his lady said.'
+    -> '“My dear Mr. Bennet,” his lady said.'"""
+    def mark(m):
+        k = int(m.lastgroup[1:])
+        if k > 3 and (_A_WORD.search(m.string, 0, m.start() + 1) or re.match(r"\s*of\b", m.string[m.end() - 1:])):
+            return m.group(0)                    # "a period of time", "the comma": the word itself
+        if k == 1:                               # "...he had not, close quote." -> "...he had not.”"
+            stop = re.search(r"[.?!]", m.group(0)[m.group(0).lower().rfind("quot"):])
+            here = m.string[:m.start()].rstrip(" ,;:")
+            if stop and here[-1:] not in ".?!":
+                return stop.group(0) + "” "
+        return _SAID_MARKS[k][2]
+    s = _SAID.sub(mark, " " + said.strip() + " ")
+    s = re.sub(r"\s+", " ", s)
+    s = re.sub(_UP + r"(?=\s*[%s])" % re.escape(_TIGHT), "", s)     # "?” he said": no capital
+    s = re.sub(r" ([%s])" % re.escape(_TIGHT), r"\1", s)              # "word ," -> "word,"
+    s = re.sub(r"([%s]) " % re.escape(_OPENS), r"\1", s)              # "“ word" -> "“word"
+    s = re.sub(_UP + r"([^\w]*)(\w)", lambda m: m.group(1) + m.group(2).upper(), s)
+    return s.replace(_UP, "").strip()
+
+
+def join(before, said):
+    """What to type after `before` (that paragraph's words up to the cursor): a space unless a mark goes
+    straight on, and a capital letter at the start of a sentence, even when a pause came between."""
+    b = before.rstrip()
+    if not b or b[-1] in ".?!“(" or b.endswith(".”"):
+        said = _capital(said)
+    gap = "" if not before or before[-1].isspace() or said[:1] in _TIGHT or b[-1:] in _OPENS else " "
+    return gap + said
 
 
 # ---------------------------------------------------------------------------

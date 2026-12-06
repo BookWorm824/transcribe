@@ -1,5 +1,5 @@
 {
- "version": "1.10.2",
+ "version": "1.10.3",
  "from": "CleanRead 1.17.112",
  "files": [
   "Transcribe.pyw",
@@ -32,14 +32,14 @@
   "wordfile.py"
  ],
  "sha256": {
-  "Transcribe.pyw": "7eed306a66bac36ac87ea0ef575536295153e2aec566199b2d584e53f7e39867",
+  "Transcribe.pyw": "bb14cfb82b10d10ad2fb624d4f05b2ba699a72c1815849d77591e219813f84ce",
   "cleanread.ico": "c0b7e669c4249512673fbd5a82090ec58641ef26cce234bc41d28a905e685b03",
   "cleanread_logo.png": "d1a30acef32f275fd33c42f00740d9624af366661701437e17ae5253d1b9c998",
   "cleanview_ai.py": "ecaefc9d222996363744a03de709f923aaef0f17f4d3e190fa473512b3befaa1",
   "cllook.py": "da535ae0b84b0cf1ffad24c512d44854d00ec493af34219ab9951093a0fce5e9",
   "cvlang.py": "39ff256ea14dfbfaa830149e51feab70e39ab8b444bcde278058725b3d1f18c9",
   "cvlook.py": "9c77c4c1727b5b3ad399b8fad7837db765becf7388e05b7bc689055f3d2c9bd5",
-  "docbox.py": "f8dcebea3a5280b9cab72e1a5d4a7c298ba7f70e822953a375601e96cc1e85d6",
+  "docbox.py": "b5f713311b78fb90db0ce313b149037326eb4c8e2b97a632630da5b79db42d86",
   "documents.py": "365225e47bc27e1df7b023471d76d18a7d16c7ee25c124dadd2dfbce32552ca7",
   "freezes.py": "65fed37fde08ca86f452dd10e54f3a1725366abccdd1657055a4294264a2fd36",
   "grids.py": "11c0c8b9229e31650ee1b18606264ec3cbde9deeec6da21d7cd8deee9cc0d2c6",
@@ -55,7 +55,7 @@
   "printrecipe.py": "ed4ae0042b306dff1921aa302c639f23e4f51f17f4238d4dae5d42c0fdfbcca3",
   "rerun.py": "a39db2aa0c061a51d1a5e26b16053a019bf53b2ad7c6a20053e6338f7c14f92d",
   "scanrecipe.py": "f465b7f4774412a98bbe56ad4e9641440518f6962679ac1011ac5462235f2404",
-  "talking.py": "2068392e8ff989bacffdae053ab97b629e345ea1d5787b027b0a64222d569245",
+  "talking.py": "a3b3563dc8418f06256ca9905826910573a70044c046c0563f9a975880238fd5",
   "tablebox.py": "2c6b74049a0f42a415f5512d6555d8e905c9b53b7f92e9b3ec965524c55e16b9",
   "webrecipe.py": "2d49690d53f5a87647c09891a56e5b2706815180ab6c08ffe124f9f223e6dc2c",
   "winprint.py": "db8a42a6ad17e51c30cc127ea3afae576137be5247bdc1b0e23aae6b034becaa",
