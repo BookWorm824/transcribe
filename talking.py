@@ -162,18 +162,53 @@ def hear(rec, samples):
 _NEW = re.compile(r"[\s,;:]*\bnew\s+(?:paragraph|line)\b[\s,.;:!?]*", re.I)
 
 
+# "scratch that" / "delete that": the last thing they said is taken away (the owner, 2026-12-05: "lets add all
+# of those"); SCRATCH stands for it among the pieces
+_SCRATCH = re.compile(r"[\s,;:.]*\b(?:scratch|delete)\s+that\b[\s,.;:!?]*", re.I)
+SCRATCH = "\x00scratch"
+
+
 def pieces(text):
     """The words heard, with "new paragraph" / "new line" as "\n": ["Dear Ann,", "\n", "Thank you."]
-    Punctuation said out loud ("open quote", "comma") becomes the mark itself (see punctuate)."""
+    Punctuation said out loud ("open quote", "comma") becomes the mark itself (see punctuate), "scratch that"
+    becomes SCRATCH, and their own words are spelled their way (set_words)."""
     out = []
-    parts = _NEW.split(" " + text.strip() + " ")
-    for k, said in enumerate(parts):
-        said = punctuate(said)
-        if said:
-            out.append(said)
-        if k < len(parts) - 1:
-            out.append("\n")
+    for j, chunk in enumerate(_SCRATCH.split(" " + text.strip() + " ")):
+        if j:
+            out.append(SCRATCH)
+        parts = _NEW.split(" " + chunk.strip() + " ")
+        for k, said in enumerate(parts):
+            said = mine(punctuate(said))
+            if said:
+                out.append(said)
+            if k < len(parts) - 1:
+                out.append("\n")
     return out
+
+
+# their own words: names and spellings it learns (the owner, 2026-12-05: names spelled their way, e.g. "Bennet"
+# when it hears "Bennett"). The window sets them from its settings.
+_MINE = []
+
+
+def set_words(pairs):
+    """pairs: [(what it writes, how they want it written)], e.g. [("Bennett", "Bennet")]."""
+    global _MINE
+    _MINE = []
+    for heard, write in pairs or ():
+        heard, write = str(heard).strip(), str(write).strip()
+        if heard and write and heard != write:
+            rx = re.compile(r"(?<!\w)" + r"\s+".join(map(re.escape, heard.split())) + r"(?!\w)", re.I)
+            _MINE.append((rx, write))
+
+
+def mine(said):
+    """Their own spellings in what was heard. A word that starts a sentence keeps its capital."""
+    def put(m, write):
+        return write[:1].upper() + write[1:] if m.group(0)[:1].isupper() and write[:1].islower() else write
+    for rx, write in _MINE:
+        said = rx.sub(lambda m, w=write: put(m, w), said)
+    return said
 
 
 # Punctuation said out loud. The speech model writes its own commas and full stops around the words

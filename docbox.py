@@ -395,9 +395,13 @@ class DocBox(tk.Frame):
             return False
         if t.tag_ranges("sel"):
             t.tag_remove("sel", "1.0", "end")
+        import talking
         for said in parts:
             if said == "\n":
                 self._enter()
+                continue
+            if said == talking.SCRATCH:                 # "scratch that": what they said last goes
+                self._scratch()
                 continue
             style = self._style_at(self._now())
             if style in (*documents.ROWS, "pic"):        # never inside a table row or a picture's caption:
@@ -405,14 +409,23 @@ class DocBox(tk.Frame):
                 t.insert("insert", "\n")
                 style = "p"
                 self._set(self._now(), self._now(), style)
-            import talking
             said = talking.join(t.get("insert linestart", "insert"), said)   # spaces, and a capital after a full stop
             after = t.get("insert")
             tail = ("" if after in ("", "\n") or after.isspace() or after in talking._TIGHT or said[-1:].isspace()
                     or said[-1:] in talking._OPENS else " ")
+            self._said_n = getattr(self, "_said_n", 0) + 1
+            a, b = f"said{self._said_n}a", f"said{self._said_n}b"
+            t.mark_set(a, "insert")
+            t.mark_gravity(a, "left")
             t.insert("insert", said + tail, (style,))
             if tail:
                 t.mark_set("insert", "insert-1c")
+            t.mark_set(b, "insert")
+            t.mark_gravity(b, "left")
+            self.said.append((a, b))
+            for old in self.said[:-50]:
+                t.mark_unset(*old)
+            del self.said[:-50]
         t.edit_separator()
         t.see("insert")
         self.tidy()
@@ -420,13 +433,32 @@ class DocBox(tk.Frame):
         self.changed()
         return True
 
+    @property
+    def said(self):
+        """Where each thing they said was typed, newest last, for "scratch that"."""
+        if not hasattr(self, "_said"):
+            self._said = []
+        return self._said
+
+    def _scratch(self):
+        t = self.text
+        while self.said:
+            a, b = self.said.pop()
+            here = t.compare(a, "<", b)
+            if here:
+                t.delete(a, b)
+                t.mark_set("insert", a)
+            t.mark_unset(a, b)
+            if here:
+                return
+
     def show_heard(self, parts):
         """Words they're still saying, in grey just after the cursor, until add_spoken types them for real
         ([] takes them away). They're not part of the page: not kept, not saved and nothing to undo."""
         import talking
         t = self.text
         was = t.tag_ranges("heard")
-        words = " ".join(p for p in parts if p != "\n").strip()
+        words = " ".join(p for p in parts if p != "\n" and not p.startswith("\x00")).strip()
         if words.endswith(".") and not words.endswith(".."):
             words = words[:-1]                          # still being said: the sentence hasn't ended yet
         if not was and not words:

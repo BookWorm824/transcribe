@@ -33,6 +33,7 @@ import webrecipe as web  # noqa: E402
 import printrecipe  # noqa: E402
 import scanrecipe  # noqa: E402
 import talking  # noqa: E402  (talk, and it types: 1.10.0)
+import talktools  # noqa: E402  (read aloud, recordings, tidy up: 1.11.0)
 import freezes  # noqa: E402  (noticing a freeze or a crash, shared with CleanListen)
 
 
@@ -107,8 +108,8 @@ WEB_HELP = "Click in the recipe to change it. Press Tab between an amount and it
 TALK_HELP = ("Press Start talking and speak. Your words show in grey as you talk, and are typed where the cursor "
              "is at each pause. Click in the page to fix a word or to talk somewhere else. Pick a line's style, "
              "the font and the size above it.")
-TALK_SAY = ("Say “open quote”, “close quote”, “comma”, “period”, “question mark” or “new paragraph” "
-            "to put those in.")
+TALK_SAY = ("Press Enter to start or stop. Say “open quote”, “close quote”, “comma”, “period”, “question mark” "
+            "or “new paragraph” to put those in, and “scratch that” to take back what you just said.")
 TALK_IDLE = TALK_SAY + " Nothing you say is sent anywhere."
 TALK_LISTENING = "Listening… speak now. " + TALK_SAY
 TALK_PAUSED = "Paused. The microphone is off. Press Resume to carry on talking."
@@ -199,6 +200,8 @@ class App(tk.Tk):
         self.job = 0              # the check/find being worked on; Cancel moves on (2026-11-09)
         self.paused = False       # Pause on the working page (2026-11-12)
         self.settings = load_settings()
+        talking.set_words(self._my_words())             # names and spellings it learned (My words)
+        self.bind("<Return>", self._talk_enter)         # Enter on the talking page: start or stop talking
         use_theme(F.load().get("theme"))      # light or dark, before anything is drawn
         self.configure(bg=BG)
         self._style()
@@ -251,6 +254,7 @@ class App(tk.Tk):
 
     def destroy(self):
         self._talk_stop()
+        self._read_stop()
         self._hand_keep()
         if getattr(self, "watch", None):     # stops the freeze watcher; the crash log is closed
             self.watch.stop()
@@ -258,6 +262,7 @@ class App(tk.Tk):
 
     def _new_page(self, title, subtitle="", name=""):
         self._talk_stop()               # the microphone is never left listening to a page that's gone
+        self._read_stop()
         if getattr(self, "watch", None):
             self.watch.doing["page"] = title
         for seq in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
@@ -498,13 +503,18 @@ class App(tk.Tk):
         words = tk.Frame(drop.body, bg=SOFT)
         words.pack(side="left", fill="x", expand=True, padx=(X(16), X(12)))
         tk.Label(words, text="Talk and it types", bg=SOFT, fg=INK, font=(HEAD, 13), anchor="w").pack(anchor="w")
-        tk.Label(words, text="Talk into a microphone and your words are typed onto a page. Then choose the font and "
-                 "size, fix any word, and save it for Word or as a PDF. Nothing is sent anywhere.", bg=SOFT, fg=MUTED,
+        tk.Label(words, text="Talk into a microphone, or open a recording, and the words are typed onto a page. "
+                 "Then choose the font and size, fix any word, and save it for Word or as a PDF. It understands "
+                 "English and about 24 other European languages. Nothing is sent anywhere.", bg=SOFT, fg=MUTED,
                  font=(FONT, 9), anchor="w", wraplength=X(245), justify="left").pack(anchor="w", pady=(X(2), 0))
         btns = tk.Frame(drop.body, bg=SOFT)
         btns.pack(side="right", before=words)
         self.talk_start_btn = look.Pill(btns, "Start talking", self.start_talk, size=11, pad=(18, 10))
         self.talk_start_btn.pack(fill="x")
+        # a voice memo or any recording (1.11.0; the owner, 2026-12-05: "lets add all of those")
+        self.talk_file_btn = look.Pill(btns, "Open a recording…", self.start_recording, kind="secondary",
+                                       size=11, pad=(18, 8))
+        self.talk_file_btn.pack(pady=(X(8), 0))
         before = talking.last(st.get("last_talk"))
         self.talk_last_btn = None
         if before:
@@ -669,6 +679,13 @@ class App(tk.Tk):
             self._web_need_ai()
         elif kind == "talk_ready":
             self._open_talk(msg[1])
+        elif kind == "recording_done":
+            self._recording_done(msg[1])
+        elif kind == "tidy_progress":
+            if getattr(self, "talk_says", None) is not None and self.talk_says.winfo_exists():
+                self.talk_says.config(text=msg[1])
+        elif kind == "tidy_done":
+            self._tidy_done(*msg[1:])
         elif kind == "web_failed":
             self.show_web()
             messagebox.showerror(f"{APP} couldn't get the recipe", msg[1])
@@ -979,7 +996,8 @@ class App(tk.Tk):
             btns = []
         room = self.minsize()[0] - 2 * X(34) - X(12)
         self._hand_tools(tools, btns, room if table or alone else room // 2 - X(8),
-                         () if table else (self._talk_controls, self._font_choice, self._size_choice) if spoken
+                         () if table else (self._talk_controls, self._font_choice, self._size_choice,
+                                           self._talk_extras) if spoken
                          else (self._font_choice, self._size_choice))
         self.talk_says = None
         if spoken:
@@ -1029,6 +1047,10 @@ class App(tk.Tk):
                 box.text.mark_set("insert", "end-1c")
                 box.text.see("insert")
                 box.text.focus_set()
+                # Enter starts and stops talking (the owner, 2026-12-05: "maybe use enter to start stop");
+                # Shift+Enter, or saying "new paragraph", starts a new paragraph
+                box.text.bind("<Return>", lambda e: (self._talk_toggle(), "break")[1])
+                box.text.bind("<Shift-Return>", box._enter)
             self._hand_marks()
             if alone:
                 self._hand_im, self._hand_tok = None, None
@@ -1195,7 +1217,9 @@ class App(tk.Tk):
                                               "Nothing was missed or changed.")
         else:
             said = ("This table was read again, to put everything in its place. Undo brings back the old version."
-                    if page.before.get("why") == "table" else "Started over. Undo brings back what was here.")
+                    if page.before.get("why") == "table" else
+                    "Tidied up: quote marks, punctuation and capitals. No words were changed. Undo puts it back as "
+                    "it was." if page.before.get("why") == "tidy" else "Started over. Undo brings back what was here.")
         room = self._wide(792) - 2 * X(10) - sum(b.winfo_reqwidth() + X(6) for b in self.hand_review_btns.values())
         tk.Label(bar, text=said, bg=TINT, fg=INK, font=(FONT, 9), anchor="w", justify="left",
                  wraplength=room - X(6)).pack(side="left")
@@ -1955,6 +1979,269 @@ class App(tk.Tk):
             if self.settings.get("last_talk") != page.stamp:      # "Open the last one" on the start page
                 self.settings["last_talk"] = page.stamp
                 save_settings(self.settings)
+
+    # ---------- more on the talking page (1.11.0; the owner, 2026-12-05: "lets add all of those") ----------
+    def _talk_extras(self, frame):
+        """Read aloud, Tidy up and My words."""
+        X = self._px
+        hold = tk.Frame(frame, bg=BG)
+        self.read_btn = ttk.Button(hold, text="Stop reading", style="Small.TButton", command=self._talk_read)
+        self.read_btn.pack(side="left")
+        self.read_btn.config(width=len("Stop reading") + 1)     # room for both words: the line never moves
+        self.after_idle(lambda: self._read_shows())
+        self.tidy_btn = ttk.Button(hold, text="Tidy up", style="Small.TButton", command=self._talk_tidy)
+        self.tidy_btn.pack(side="left", padx=(X(6), 0))
+        ttk.Button(hold, text="My words…", style="Small.TButton", command=self._talk_words).pack(
+            side="left", padx=(X(6), 0))
+        return hold
+
+    def _spoken_box(self):
+        """The talking page's box, if it's showing; else None."""
+        box = getattr(self, "hand_box", None)
+        try:
+            page = self.hand_pages[self.hand_n]
+            if page.spoken and isinstance(box, docbox.DocBox) and box.winfo_exists():
+                return box
+        except (IndexError, tk.TclError, AttributeError):
+            pass
+        return None
+
+    def _talk_enter(self, e=None):
+        """Enter on the talking page, away from the page's own box (a button, the slider): start or stop."""
+        w = e.widget if e is not None else None
+        if self._spoken_box() is None or (w is not None and w.winfo_class() in ("Entry", "TEntry", "TCombobox",
+                                                                                "Text", "Listbox")):
+            return None
+        self._talk_toggle()
+        return "break"
+
+    # read aloud
+    def _read_shows(self):
+        b = getattr(self, "read_btn", None)
+        if b is not None and b.winfo_exists():
+            b.config(text="Stop reading" if getattr(self, "reader", None) is not None else "Read aloud")
+
+    def _talk_read(self):
+        """Read the page out (or what's chosen on it) in Windows' own voice; again: stop."""
+        if getattr(self, "reader", None) is not None:
+            self._read_stop()
+            return
+        box = self._spoken_box()
+        if box is None:
+            return
+        self._talk_stop()               # the microphone would hear it
+        t = box.text
+        words = t.get("sel.first", "sel.last").strip() if t.tag_ranges("sel") else ""
+        words = words or talktools.speakable(box.get())
+        if not words:
+            messagebox.showinfo(APP, "There's nothing on the page to read yet.")
+            return
+        try:
+            self.reader = talktools.Reader(words)
+        except OSError:
+            self.reader = None
+            messagebox.showerror(APP, "Windows' reading voice couldn't start on this PC.")
+            return
+        self._read_shows()
+        self.after(300, self._read_poll, self.reader)
+
+    def _read_poll(self, reader):
+        if reader is not getattr(self, "reader", None):
+            return
+        if reader.reading():
+            self.after(300, self._read_poll, reader)
+        else:
+            self.reader = None
+            self._read_shows()
+
+    def _read_stop(self):
+        reader, self.reader = getattr(self, "reader", None), None
+        if reader is not None:
+            reader.stop()
+        self._read_shows()
+
+    # tidy up
+    def _talk_tidy(self):
+        """The AI on this PC puts in quote marks and fixes punctuation and capitals; never a word."""
+        box = self._spoken_box()
+        if box is None or getattr(self, "tidying", False):
+            return
+        self._talk_stop()
+        self._read_stop()
+        self._hand_keep()
+        lines = box.get()
+        if not any(talktools.words_in(hand.documents.plain(w)) for _, w in lines):
+            messagebox.showinfo(APP, "There's nothing on the page to tidy up yet.")
+            return
+        page = self.hand_pages[self.hand_n]
+        self.tidying = True
+        self.tidy_btn.config(state="disabled")
+        self.talk_says.config(text="Tidying up… the AI on this PC is reading it. Nothing is sent anywhere.")
+        threading.Thread(target=self._tidy_thread, args=(self.job, page, lines), daemon=True).start()
+
+    def _tidy_thread(self, job, page, lines):
+        send = self.q.put               # always comes back, even if they've gone to another page
+        try:
+            new, changed = talktools.tidy(lines, progress=lambda f, m: send(("tidy_progress", m + "…")))
+            send(("tidy_done", page, lines, new, changed, ""))
+        except hand.HandError as ex:
+            send(("tidy_done", page, lines, None, 0, str(ex)))
+        except Exception:
+            send(("tidy_done", page, lines, None, 0, "Tidy up didn't work this time. Try again in a minute."))
+
+    def _tidy_done(self, page, lines, new, changed, trouble):
+        self.tidying = False
+        box = self._spoken_box()
+        showing = box is not None and self.hand_pages[self.hand_n] is page
+        if showing:
+            self.tidy_btn.config(state="normal")
+            self.talk_says.config(text=TALK_IDLE)
+        if trouble:
+            messagebox.showerror(f"{APP} couldn't tidy up", trouble)
+            return
+        if showing and box.get() != lines:
+            messagebox.showinfo(APP, "The page changed while it was being tidied, so nothing was changed. "
+                                     "Press Tidy up again.")
+            return
+        if not changed:
+            messagebox.showinfo(APP, "Everything already looked right, so nothing was changed.")
+            return
+        was = page.as_it_is()
+        page.text = hand.documents.dump(new)
+        page.before = dict(was, why="tidy")
+        self._hand_store(page)
+        if showing:
+            self.hand_box = None        # what was showing isn't the page any more
+            self.show_hand(self.hand_n)
+
+    # my words
+    def _my_words(self):
+        got = self.settings.get("my_words")
+        return [(str(a), str(b)) for a, b in got if str(a).strip() and str(b).strip()] if isinstance(got, list) and \
+            all(isinstance(x, (list, tuple)) and len(x) == 2 for x in got) else []
+
+    def _talk_words(self):
+        """Names and spellings: when it writes this, write that instead, from now on."""
+        X = self._px
+        box = self._spoken_box()
+        chosen = box.text.get("sel.first", "sel.last").strip() if box is not None and box.text.tag_ranges(
+            "sel") else ""
+        win = tk.Toplevel(self)
+        win.title("My words")
+        win.configure(bg=BG, padx=X(18), pady=X(14))
+        win.transient(self)
+        win.resizable(False, False)
+        self.words_win = win
+        tk.Label(win, text="When Transcribe writes a word or a name wrong, tell it once how you want it written. "
+                 "It's spelled your way from now on.", bg=BG, fg=INK, font=(FONT, 10), wraplength=X(420),
+                 justify="left").grid(row=0, column=0, columnspan=3, sticky="w")
+        tk.Label(win, text="It writes", bg=BG, fg=MUTED, font=(FONT, 9)).grid(row=1, column=0, sticky="w",
+                                                                              pady=(X(10), 0))
+        tk.Label(win, text="Write it as", bg=BG, fg=MUTED, font=(FONT, 9)).grid(row=1, column=1, sticky="w",
+                                                                                pady=(X(10), 0), padx=(X(8), 0))
+        heard, write = tk.StringVar(value=chosen[:60]), tk.StringVar()
+        e1 = ttk.Entry(win, textvariable=heard, width=22, font=(FONT, 10))
+        e1.grid(row=2, column=0, sticky="w")
+        e2 = ttk.Entry(win, textvariable=write, width=22, font=(FONT, 10))
+        e2.grid(row=2, column=1, sticky="w", padx=(X(8), 0))
+        listed = tk.Listbox(win, height=7, width=48, font=(FONT, 10), activestyle="none", bg=CARD, fg=INK,
+                            relief="flat", highlightthickness=1, highlightbackground=LINE, exportselection=False)
+        listed.grid(row=3, column=0, columnspan=3, sticky="we", pady=(X(10), 0))
+
+        def show():
+            listed.delete(0, "end")
+            for a, b in self._my_words():
+                listed.insert("end", f"{a}  →  {b}")
+
+        def keep(pairs):
+            self.settings["my_words"] = [list(x) for x in pairs]
+            save_settings(self.settings)
+            talking.set_words(pairs)
+            show()
+
+        def add(e=None):
+            a, b = " ".join(heard.get().split()), " ".join(write.get().split())
+            if not a or not b or a == b:
+                return "break"
+            keep([x for x in self._my_words() if x[0].lower() != a.lower()] + [(a, b)])
+            heard.set("")
+            write.set("")
+            e1.focus_set()
+            return "break"
+
+        def remove():
+            k = listed.curselection()
+            if k:
+                keep([x for n, x in enumerate(self._my_words()) if n != k[0]])
+
+        ttk.Button(win, text="Add", style="Small.TButton", command=add).grid(row=2, column=2, sticky="w",
+                                                                            padx=(X(8), 0))
+        row = tk.Frame(win, bg=BG)
+        row.grid(row=4, column=0, columnspan=3, sticky="we", pady=(X(10), 0))
+        ttk.Button(row, text="Remove the one chosen", style="Small.TButton", command=remove).pack(side="left")
+        ttk.Button(row, text="Close", style="Small.TButton", command=win.destroy).pack(side="right")
+        e1.bind("<Return>", lambda e: (e2.focus_set(), "break")[1])
+        e2.bind("<Return>", add)
+        win.bind("<Escape>", lambda e: win.destroy())
+        show()
+        (e2 if chosen else e1).focus_set()
+        win.grab_set()
+
+    # a recording
+    def start_recording(self, path=None, asked=False):
+        """A voice memo or any recording, heard and typed onto a new talking page."""
+        if path is None:
+            path = filedialog.askopenfilename(
+                parent=self, title="Open a recording",
+                filetypes=[("Recordings", " ".join("*" + x for x in talktools.SOUNDS)), ("All files", "*.*")])
+            if not path:
+                return
+        mb = (talking.download_mb() if not talking.ready() else 0) + (
+            talktools.FFMPEG_MB if talktools.needs_addon(path) else 0)
+        if mb and not asked and not messagebox.askyesno(
+                APP, f"Listening to recordings needs a one-time download of about {mb} MB.\n\nGet it now?"):
+            return
+        if not talking.ready() and not mb and not asked and not messagebox.askyesno(
+                APP, "Talking needs a listening model on this PC. It's copied from CleanListen or CleanView, so "
+                     "nothing is downloaded.\n\nGet it now?"):
+            return
+        save_settings(self.settings)
+        self.hand_again = self.web_busy = False
+        self.hand_before = []
+        self.show_working("Listening to the recording…", "The words are typed onto a page when it's done. "
+                          "Nothing is sent anywhere.", name=Path(path).name)
+        self.pause_btn.pack_forget()
+        threading.Thread(target=self._recording_thread, args=(self.job, path), daemon=True).start()
+
+    def _recording_thread(self, job, path):
+        send = lambda msg: self._send(job, msg)   # noqa: E731
+        stop = lambda: self.job != job            # noqa: E731
+        with freezes.awake():
+            try:
+                if not talking.ready():
+                    talking.get_ready(lambda f, m: send(("progress", f * 0.2, m)), stop)
+                if talktools.needs_addon(path):
+                    talktools.get_addon(lambda f, m: send(("progress", 0.2, m)))
+                heard = talktools.heard_recording(path, lambda f, m: send(("progress", f, m)), stop)
+                send(("recording_done", heard))
+            except hand.Stopped:
+                pass
+            except hand.HandError as ex:
+                send(("error", str(ex), ""))
+            except Exception:
+                send(("error", talktools.CANT_OPEN, traceback.format_exc()))
+
+    def _recording_done(self, heard):
+        page = talking.TalkPage()
+        self._open_talk(page)
+        box = self._spoken_box()
+        if box is None:
+            return
+        box.text.mark_set("insert", "end-1c")
+        box.add_spoken([part for said in heard for part in said])
+        self._hand_keep()
+        self.settings["last_talk"] = page.stamp
+        save_settings(self.settings)
 
     # ---------- a recipe from a website ----------
     def show_web(self, *_):
