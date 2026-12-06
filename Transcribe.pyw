@@ -104,8 +104,9 @@ HAND_CARD = {
              "a PDF. It all stays on this PC."}
 WEB_HELP = "Click in the recipe to change it. Press Tab between an amount and its ingredient."
 # talking (1.10.0)
-TALK_HELP = ("Press Start talking and speak. Your words are typed where the cursor is, after each pause. Click in "
-             "the page to fix a word or to talk somewhere else. Pick a line's style, the font and the size above it.")
+TALK_HELP = ("Press Start talking and speak. Your words show in grey as you talk, and are typed where the cursor "
+             "is at each pause. Click in the page to fix a word or to talk somewhere else. Pick a line's style, "
+             "the font and the size above it.")
 TALK_SAY = ("Say “open quote”, “close quote”, “comma”, “period”, “question mark” or “new paragraph” "
             "to put those in.")
 TALK_IDLE = TALK_SAY + " Nothing you say is sent anywhere."
@@ -1913,6 +1914,8 @@ class App(tk.Tk):
                     self._talk_show(None, None, TALK_SILENT)
                 elif kind == "words":
                     self._talk_type(value)
+                elif kind == "draft":                   # grey words while they're still talking
+                    self._talk_type(value if now else [], draft=True)
                 elif kind == "trouble":
                     words, details = value
                     if details:
@@ -1922,6 +1925,7 @@ class App(tk.Tk):
                     messagebox.showerror(f"{APP} couldn't listen", words)
                 elif kind == "stopped":
                     done = True
+                    self._talk_type([], draft=True)
         except queue.Empty:
             pass
         if not done:
@@ -1933,14 +1937,18 @@ class App(tk.Tk):
             self._talk_show("mic", "Start talking", TALK_IDLE)
             self._talk_level(0.0)
 
-    def _talk_type(self, parts):
-        """Type what was heard on the page showing, if it's still the spoken page, and keep it at once."""
+    def _talk_type(self, parts, draft=False):
+        """Type what was heard on the page showing, if it's still the spoken page, and keep it at once.
+        draft: words they're still saying, shown in grey until the real ones come ([] = take them away)."""
         box = getattr(self, "hand_box", None)
         try:
             page = self.hand_pages[self.hand_n]
             if not page.spoken or not isinstance(box, docbox.DocBox) or not box.winfo_exists():
                 return
         except (IndexError, tk.TclError):
+            return
+        if draft:
+            box.show_heard(parts)
             return
         if box.add_spoken(parts):
             self._hand_keep()

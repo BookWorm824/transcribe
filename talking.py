@@ -357,11 +357,13 @@ def louder(samples):
 
 SPOKE = 3                       # pieces loud enough to be speech, for it to be heard (0.3 s)
 LOUDEST = 32768.0
+DRAFT_EVERY = 0.5               # while they're still talking, what they've said so far is heard this often
 
 
 class Listener:
     """Listens until stop(). say(kind, value) is called from its threads with:
-    "ready" (listening now), "level" (0-1, how loud), "words" (a list from pieces()), "silent" (no sound at all
+    "ready" (listening now), "level" (0-1, how loud), "words" (a list from pieces()), "draft" (the words so far
+    while they're still talking, a list from pieces(), shown until "words" comes; [] = none), "silent" (no sound at all
     from the microphone for a few seconds), "trouble" ((words for them, details for the error file or "")),
     "stopped". pause(True / False): Pause and Resume (the owner, 2026-12-05: "maybe a pause button too"). While paused
     nothing is heard, and its own microphone is closed (Windows shows it isn't in use); the listening model stays
@@ -369,9 +371,9 @@ class Listener:
     mic: something with read()/close() (a Microphone, unless a test gives another). sensitivity: 0 to 1 (see
     needed()); it can be changed while it listens. "level" is (how loud, where speech starts), each 0 to 1."""
 
-    def __init__(self, say, mic=None, rec=None, sensitivity=SENSITIVITY):
-        self.say, self.mic, self.rec, self.sensitivity = say, mic, rec, sensitivity
-        self.quit, self.paused = threading.Event(), threading.Event()
+    def __init__(self, say, mic=None, rec=None, sensitivity=SENSITIVITY, drafts=True):
+        self.say, self.mic, self.rec, self.sensitivity, self.drafts = say, mic, rec, sensitivity, drafts
+        self.quit, self.paused, self.busy = threading.Event(), threading.Event(), threading.Event()
         self.todo = queue.Queue()
         threading.Thread(target=self._listen, daemon=True, name="talking: listen").start()
 
@@ -400,8 +402,8 @@ class Listener:
             keep = max(1, round(BEFORE / PIECE))
             while not self.quit.is_set():
                 if self.paused.is_set():
-                    if talking and spoke >= SPOKE:
-                        self.todo.put(np.concatenate(piece) / LOUDEST)  # what they were saying when they paused
+                    if talking:
+                        self._done(piece, spoke)                    # what they were saying when they paused
                     talking, kept, piece, spoke, silent_for = False, [], [], 0, 0.0
                     if own and self.mic is not None:
                         self.mic.close()
@@ -435,17 +437,24 @@ class Listener:
                 if not talking:
                     kept = (kept + [x])[-keep:]
                     if speaking:
-                        talking, quiet, piece, spoke = True, 0.0, list(kept), 1
+                        talking, quiet, piece, spoke, drafted = True, 0.0, list(kept), 1, 0
                     continue
                 piece.append(x)
                 spoke += speaking
                 quiet = 0.0 if speaking else quiet + PIECE
                 if quiet >= QUIET_END or len(piece) * PIECE >= LONGEST:
-                    if spoke >= SPOKE:          # a cough, a click or a knock isn't sent to be heard
-                        self.todo.put(np.concatenate(piece) / LOUDEST)
+                    self._done(piece, spoke)
                     talking, kept, piece = False, [], []
-            if talking and spoke >= SPOKE:
-                self.todo.put(np.concatenate(piece) / LOUDEST)          # what they were saying when they stopped
+                elif (self.drafts and spoke >= SPOKE and speaking and not self.busy.is_set()
+                      and (len(piece) - drafted) * PIECE >= DRAFT_EVERY):
+                    # the words so far, shown in grey at once (the owner, 2026-12-05: "is there any way to
+                    # shorten the delay from speaking to the words being written?"); one at a time, so a slow
+                    # computer only shows them less often
+                    self.busy.set()
+                    drafted = len(piece)
+                    self.todo.put(("draft", np.concatenate(piece) / LOUDEST))
+            if talking:
+                self._done(piece, spoke)                                # what they were saying when they stopped
         except HandError as ex:
             self.say("trouble", (str(ex), ""))
         except Exception:
@@ -463,17 +472,38 @@ class Listener:
                 hearing.join(timeout=30)
             self.say("stopped", None)
 
+    def _done(self, piece, spoke):
+        """A piece has ended: heard, unless it was a cough, a click or a knock (its grey words go)."""
+        import numpy as np
+        if spoke >= SPOKE:
+            self.todo.put(("words", np.concatenate(piece) / LOUDEST))
+        elif self.drafts:
+            self.todo.put(("draft", None))
+
     def _hear(self):
         while True:
-            samples = self.todo.get()
-            if samples is None:
+            job = self.todo.get()
+            if job is None:
                 return
+            kind, samples = job
             try:
+                if kind == "draft":
+                    if not self.todo.empty():       # the piece has ended, or more has come: this is out of date
+                        continue
+                    said = hear(self.rec, louder(samples)) if samples is not None else ""
+                    if self.todo.empty():
+                        self.say("draft", pieces(said) if said else [])
+                    continue
                 said = hear(self.rec, louder(samples))
             except Exception:
                 continue
+            finally:
+                if kind == "draft":
+                    self.busy.clear()
             if said:
                 self.say("words", pieces(said))
+            elif self.drafts:
+                self.say("draft", [])
 
 
 # ---------------------------------------------------------------------------

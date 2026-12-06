@@ -316,9 +316,9 @@ class FakeRec:
         pass
 
 
-def _run(parts):
+def _run(parts, drafts=False):
     events, mic, rec = [], FakeMic(parts), FakeRec()
-    lis = K.Listener(lambda k, v: events.append((k, v)), mic=mic, rec=rec)
+    lis = K.Listener(lambda k, v: events.append((k, v)), drafts=drafts, mic=mic, rec=rec)
     end = time.time() + 20
     while time.time() < end and not any(k == "stopped" for k, _ in events):
         time.sleep(0.02)
@@ -344,6 +344,66 @@ def test_cut_at_pauses():
 def test_coughs_and_clicks_arent_heard():
     events, _, rec = _run([quiet(0.5), tone(0.1), quiet(1.0), tone(0.2), quiet(1.5)])
     assert not rec.heard and not [v for k, v in events if k == "words"]
+    events, _, rec = _run([quiet(0.5), tone(0.1), quiet(1.0), tone(0.2), quiet(1.5)], drafts=True)
+    assert not rec.heard and not [v for k, v in events if k == "words" or k == "draft" and v]
+
+
+# ---------- grey words while they're still talking (the owner, 2026-12-05: "shorten the delay") ----------
+def test_words_so_far_come_while_talking():
+    events, _, rec = _run([quiet(0.5), tone(3.0), quiet(1.0), tone(2.0), quiet(1.2)], drafts=True)
+    said = [(k, v) for k, v in events if k in ("draft", "words")]
+    words = [v for k, v in said if k == "words"]
+    assert len(words) == 2                              # the real words, once each piece ends, as before
+    first = said[:said.index(("words", words[0]))]
+    grey = [v for k, v in first if v]
+    assert grey and all(v[0].startswith("Piece of") for v in grey)      # the words so far, before the pause
+    lengths = [float(v[0].split()[2]) for v in grey]
+    assert lengths == sorted(lengths) and lengths[-1] <= 3.0 + K.BEFORE + 0.05   # longer each time
+    assert all(n >= K.DRAFT_EVERY for n in lengths)
+    for w in words:                                     # nothing grey left over after the real words
+        k = said.index(("words", w))
+        assert not [v for kk, v in said[k + 1:k + 2] if kk == "draft" and v and v[0] == w[0]]
+    assert max(rec.heard) == pytest.approx(3.0 + K.BEFORE + K.QUIET_END, abs=0.25)
+
+
+def test_grey_words_are_never_part_of_the_page():
+    tk = pytest.importorskip("tkinter")
+    try:
+        root = tk.Tk()
+    except tk.TclError:
+        pytest.skip("no display")
+    root.withdraw()
+    try:
+        import docbox
+        look = {k: "#ffffff" for k in ("bg", "card", "ink", "muted", "accent", "line", "yellow", "tint", "added",
+                                       "hand", "stamp")}
+        box = docbox.DocBox(root, [], look, "Segoe UI", lambda n: n)
+        changed = []
+        box.changed = lambda: changed.append(1)
+        box.add_spoken(["Hello there."])
+        n = len(changed)
+        box.show_heard(["how are"])
+        assert box.text.get("1.0", "end-1c") == "Hello there. How are"      # shown, with its capital
+        assert box.text.index("insert") == "1.12"                        # the cursor stays before it
+        assert box.get() == [("p", "Hello there.")] and len(changed) == n     # not the page's, not kept
+        box.show_heard(["how are you"])
+        assert box.text.get("1.0", "end-1c") == "Hello there. How are you"
+        box.add_spoken(["How are you doing?"])                            # the real words take its place
+        assert box.text.get("1.0", "end-1c") == "Hello there. How are you doing?"
+        assert not box.text.tag_ranges("heard")
+        box.show_heard(["fine"])
+        box.show_heard([])                                                # taken away
+        assert box.text.get("1.0", "end-1c") == "Hello there. How are you doing?"
+        box.text.edit_undo()                                              # undo: the real words, not the grey
+        assert box.text.get("1.0", "end-1c") == "Hello there."
+        box.show([("title", "My letter"), ("t1", "a\tb")])
+        box.text.mark_set("insert", "2.1")                                # never inside a table row
+        box.show_heard(["words"])
+        assert not box.text.tag_ranges("heard")
+    finally:
+        root.destroy()
+        del box
+        __import__("gc").collect()
 
 
 def test_long_talking_is_heard_every_so_often():
@@ -366,7 +426,7 @@ def test_trouble_is_said_with_details_apart(monkeypatch):
         raise H.HandError(K.MIC_BLOCKED)
     monkeypatch.setattr(K, "Microphone", broken)
     events = []
-    K.Listener(lambda k, v: events.append((k, v)), rec=FakeRec())
+    K.Listener(lambda k, v: events.append((k, v)), drafts=False, rec=FakeRec())
     end = time.time() + 10
     while time.time() < end and not any(k == "stopped" for k, _ in events):
         time.sleep(0.02)
@@ -445,7 +505,7 @@ def test_quiet_speech_made_louder_for_the_model():
 def _quiet_talk(sensitivity):
     soft = lambda s: np.sin(np.arange(int(16000 * s)) / 4) * 400        # noqa: E731  (rms ~280)
     events, mic, rec = [], FakeMic([quiet(0.5), soft(1.5), quiet(1.2)]), FakeRec()
-    K.Listener(lambda k, v: events.append((k, v)), mic=mic, rec=rec, sensitivity=sensitivity)
+    K.Listener(lambda k, v: events.append((k, v)), drafts=False, mic=mic, rec=rec, sensitivity=sensitivity)
     end = time.time() + 20
     while time.time() < end and not any(k == "stopped" for k, _ in events):
         time.sleep(0.02)
@@ -467,7 +527,7 @@ def test_sensitivity_changed_while_listening():
             time.sleep(0.005)
             return super().read(wait)
     events, rec = [], FakeRec()
-    lis = K.Listener(lambda k, v: events.append((k, v)), mic=Slow([quiet(0.5), soft(1.5), quiet(1.5), soft(1.5),
+    lis = K.Listener(lambda k, v: events.append((k, v)), drafts=False, mic=Slow([quiet(0.5), soft(1.5), quiet(1.5), soft(1.5),
                                                                    quiet(1.2)]), rec=rec, sensitivity=0.1)
     end = time.time() + 20
     while time.time() < end and not any(k == "stopped" for k, _ in events):
@@ -507,7 +567,7 @@ def test_pause_closes_its_own_microphone_and_resume_opens_it(monkeypatch):
     talking_now = [False]
     monkeypatch.setattr(K, "Microphone", Live)
     events, rec = [], FakeRec()
-    lis = K.Listener(lambda k, v: events.append((k, v)), rec=rec)
+    lis = K.Listener(lambda k, v: events.append((k, v)), drafts=False, rec=rec)
 
     def wait(cond, sec=10):
         end = time.time() + sec

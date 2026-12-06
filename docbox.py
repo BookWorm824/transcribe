@@ -93,6 +93,7 @@ class DocBox(tk.Frame):
         self._set_fonts(*page_font)
         t.tag_configure("added", background=look["added"])
         t.tag_configure("unsure", background=look["yellow"], foreground=look["ink"])
+        t.tag_configure("heard", foreground=look["muted"])     # words still being said (show_heard)
         t.tag_raise("sel")
         t.bind("<KeyRelease>", self._typed)
         t.bind("<ButtonRelease-1>", lambda e: self._where())
@@ -194,11 +195,12 @@ class DocBox(tk.Frame):
         skip = len(DOT) if style == "bullet" and said.startswith(DOT) else 0
         if style == "bullet" and not skip and said.lstrip().startswith("•"):
             skip = len(said) - len(said.lstrip()) + 1
-        now, parts = {k: k in t.tag_names(f"{n}.{skip}") for k in "bi"}, []
+        now, parts = {k: k in t.tag_names(f"{n}.{skip}") for k in ("b", "i", "heard")}, []
         for key, value, _ in t.dump(f"{n}.{skip}", f"{n}.end", text=True, tag=True):
             if key == "text":
-                parts.append((value, now["b"], now["i"]))
-            elif value in ("b", "i"):
+                if not now["heard"]:                    # grey words still being said aren't the page's yet
+                    parts.append((value, now["b"], now["i"]))
+            elif value in ("b", "i", "heard"):
                 now[value] = key == "tagon"
         return style, documents.from_runs([(x.replace("\t", " "), b, i) for x, b, i in parts])
 
@@ -388,6 +390,7 @@ class DocBox(tk.Frame):
         """Type what was heard where the cursor is, as if typed there: a space between it and the words around
         it, in that line's style. "\n" in parts starts a new paragraph, as Enter does. False while a table is open."""
         t = self.text
+        self.show_heard([])
         if self.grid_box is not None:
             return False
         if t.tag_ranges("sel"):
@@ -416,6 +419,32 @@ class DocBox(tk.Frame):
         self._where()
         self.changed()
         return True
+
+    def show_heard(self, parts):
+        """Words they're still saying, in grey just after the cursor, until add_spoken types them for real
+        ([] takes them away). They're not part of the page: not kept, not saved and nothing to undo."""
+        import talking
+        t = self.text
+        was = t.tag_ranges("heard")
+        words = " ".join(p for p in parts if p != "\n").strip()
+        if words.endswith(".") and not words.endswith(".."):
+            words = words[:-1]                          # still being said: the sentence hasn't ended yet
+        if not was and not words:
+            return
+        t.configure(undo=False)
+        try:
+            if was:
+                t.delete(was[0], was[-1])
+            if (words and self.grid_box is None
+                    and self._style_at(self._now()) not in (*documents.ROWS, "pic")):
+                words = talking.join(t.get("insert linestart", "insert"), words)
+                t.mark_set("heard", "insert")
+                t.mark_gravity("heard", "left")
+                t.insert("insert", words, ("heard", self._style_at(self._now())))
+                t.mark_set("insert", "heard")           # the cursor stays where the real words go
+                t.see("insert lineend")
+        finally:
+            t.configure(undo=True)
 
     # ---------- a table in boxes ----------
     def _table_lines(self):
