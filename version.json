@@ -1,5 +1,5 @@
 {
- "version": "1.10.1",
+ "version": "1.10.2",
  "from": "CleanRead 1.17.112",
  "files": [
   "Transcribe.pyw",
@@ -32,11 +32,11 @@
   "wordfile.py"
  ],
  "sha256": {
-  "Transcribe.pyw": "40709781b5115a98b8c7cf17dd020f8608d2c2869de35cebe91765e96255f12a",
+  "Transcribe.pyw": "7eed306a66bac36ac87ea0ef575536295153e2aec566199b2d584e53f7e39867",
   "cleanread.ico": "c0b7e669c4249512673fbd5a82090ec58641ef26cce234bc41d28a905e685b03",
   "cleanread_logo.png": "d1a30acef32f275fd33c42f00740d9624af366661701437e17ae5253d1b9c998",
   "cleanview_ai.py": "ecaefc9d222996363744a03de709f923aaef0f17f4d3e190fa473512b3befaa1",
-  "cllook.py": "ea057cd5e6d85cdf6e6876263a0b1fd3533cfca7df6ee82a23598166863c86f9",
+  "cllook.py": "da535ae0b84b0cf1ffad24c512d44854d00ec493af34219ab9951093a0fce5e9",
   "cvlang.py": "39ff256ea14dfbfaa830149e51feab70e39ab8b444bcde278058725b3d1f18c9",
   "cvlook.py": "9c77c4c1727b5b3ad399b8fad7837db765becf7388e05b7bc689055f3d2c9bd5",
   "docbox.py": "f8dcebea3a5280b9cab72e1a5d4a7c298ba7f70e822953a375601e96cc1e85d6",

@@ -336,7 +336,7 @@ class App(tk.Tk):
         if kind == "update_progress" and here:
             lbl.config(text=val)
         elif kind == "update_none" and here:
-            lbl.config(text=f"v{val} \u00b7 \u2713 You have the latest version")
+            lbl.config(text=f"v{val} \u00b7 \u2713 Up to date")         # one line: the corner never moves
         elif kind == "update_fail":
             if here:
                 lbl.config(text=f"v{app_version()} \u00b7 Check for updates")
@@ -348,7 +348,7 @@ class App(tk.Tk):
                     "Open it now?\n\n(Press No to keep working; it's used next time you open "
                     "Transcribe.)"):
                 if here:
-                    lbl.config(text=f"v{val} is ready \u00b7 opens next time")
+                    lbl.config(text=f"v{val} \u00b7 opens next time")
                 return
             env = dict(os.environ, TRANSCRIBE_UPDATED=f"Transcribe was updated to version {val}.",
                        TRANSCRIBE_UPDATE_DONE="1")

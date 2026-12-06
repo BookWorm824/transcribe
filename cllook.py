@@ -305,7 +305,10 @@ class StepPage:
         # clean saves version in transcribe")
         for text, command, icon in links:
             ln = look.link(extras, text, command, icon=icon, size=9, fg=C["muted"], bold=False)
-            ln.label.config(wraplength=X(150), justify="left")
+            # room for the longest thing it says, on one line: a link that changes how many lines it has moves the
+            # corner, and a second click misses (the owner, 2026-12-05: "when clicking on check for updates that
+            # part shakes around and you cant hit it")
+            ln.label.config(wraplength=X(178), justify="left")
             ln.pack(anchor="w", pady=X(3))
             self.links[text] = ln
         if theme:                       # light or dark
