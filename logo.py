@@ -36,6 +36,7 @@ def set_icon(win, ico, again=ICON_AGAIN):
                 return True
             win.iconbitmap(default=path)
             win.iconbitmap(path)
+            sharp_icon(win, path)
             return True
         except Exception:
             return False
@@ -46,6 +47,44 @@ def set_icon(win, ico, again=ICON_AGAIN):
         except Exception:
             pass
     return ok
+
+
+TASKBAR_PX, TITLE_PX = 24, 16   # the taskbar's and title bar's icon sizes on a 100% screen
+_ICONS = {}                     # (file, size) -> Windows icon handle, kept for the program's life
+
+
+def sharp_icon(win, path):
+    """Give Windows the .ico's own 24-px (taskbar) and 16-px (title bar) pictures, made bigger for a
+    bigger screen setting. Tk hands Windows only the 32-px picture, which it shrinks, and that blurs
+    the icon: the owner, 2026-12-05, "the logo is still fuzzier than others" (after 1.9.2's bolder
+    small pictures). Returns the sizes given, or None when it can't (not Windows)."""
+    try:
+        import ctypes
+        from ctypes import wintypes as w
+        user = ctypes.WinDLL("user32")          # its own copy, so these types don't change windll's
+        user.SendMessageW.restype = w.HANDLE
+        user.SendMessageW.argtypes = [w.HWND, ctypes.c_uint, w.WPARAM, w.LPARAM]
+        user.LoadImageW.restype = w.HANDLE
+        user.LoadImageW.argtypes = [w.HINSTANCE, w.LPCWSTR, ctypes.c_uint, ctypes.c_int, ctypes.c_int,
+                                    ctypes.c_uint]
+        user.GetDpiForWindow.restype = ctypes.c_uint
+        user.GetDpiForWindow.argtypes = [w.HWND]
+        hwnd = int(win.wm_frame(), 16)
+        dpi = user.GetDpiForWindow(hwnd) or 96
+        given = []
+        for which, px in ((1, TASKBAR_PX), (0, TITLE_PX)):      # 1 = the big icon, 0 = the small one
+            n = round(px * dpi / 96)
+            icon = _ICONS.get((path, n))
+            if not icon:
+                icon = user.LoadImageW(None, path, 1, n, n, 0x10)     # an icon, from the file
+                if not icon:
+                    return None
+                _ICONS[(path, n)] = icon
+            user.SendMessageW(hwnd, 0x80, which, icon)                # WM_SETICON
+            given.append(n)
+        return given
+    except Exception:
+        return None
 
 
 def logo_png(ico, px=128):

@@ -1,5 +1,5 @@
 {
- "version": "1.11.0",
+ "version": "1.11.1",
  "from": "CleanRead 1.17.112",
  "files": [
   "Transcribe.pyw",
@@ -47,7 +47,7 @@
   "handwriting.py": "7f12ca4a3d97adc52c25d0f3166521f06793c3cd2afb008472a9917bfe82d4cc",
   "launcher.pyw": "e3a5f96ac04920a611cfdeeb77b2d6b50eb7dd2528c070722f41a067052361a8",
   "layouts.py": "bed83d08157dafb12ed5da99256307858fcee2d3bcbd16ce746c09cefabff79b",
-  "logo.py": "e6396ffb722f15085e40239ccaee4e615a365279ea7f6af59242dd85b1588181",
+  "logo.py": "0be7b831765941c08642e4880f31fec46d8dbdadf751f79347bd179012ccfbfb",
   "looks.py": "d5a11236763d2d9a8cf3b92ca0bee458eb2dd0497d20c7e17830a364622b51d1",
   "ollama_care.py": "dceb3310f5239b37327f2b78fec68090fc5a2791c0816f907b1af7df56ab6b65",
   "pagefonts.py": "da6d005a7550757467a32dd32db1b1de14d5ada14ce875cc63b8810b1067c1ac",
