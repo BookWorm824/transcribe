@@ -481,7 +481,15 @@ def repeats(text):
 
 
 CARD_ROOM = 6144        # the most room asked for that's known to fit with all of the AI on an 8 GB card
-_WHOLE = {"no": False}
+_WHOLE = {"no": False}  # True: not again this time; a time: not before then
+# The small AI on a small card (1.12.2; the owner, 2026-12-10: "i want it to use the whole card but if someone does
+# open a browser make transcribe adjust to allow some space"). On a 6 GB card Ollama keeps a third of it on the
+# processor (a big table page: about 12 minutes), though it fits with about 600 MB to spare. So: all of it on the
+# card when that leaves LEAVE_MB free for other programs (a browser), and once it's there, while at least KEEP_MB
+# is still free. Less than that (a browser was opened) and Ollama places it again, leaving them room; when there's
+# room again, it all goes back. Each change loads the AI again (10-25 s).
+LEAVE_MB, KEEP_MB = 500, 250
+PER_TOKEN_MB = 0.15     # more room for each more the AI is asked to keep in mind (4b, RTX 5070: 292 MB a 2048)
 
 
 def _free_on_card():
@@ -494,11 +502,45 @@ def _free_on_card():
         return 0
 
 
+def _loaded():
+    """What Ollama says about this AI, if it's loaded: (MB in all, MB on the card, its room), else None."""
+    try:
+        with ai._api("/api/ps", None, timeout=10) as r:
+            for m in json.loads(r.read()).get("models", []):
+                if m.get("name") == MODEL or m.get("model") == MODEL:
+                    return (m.get("size", 0) / 1048576, m.get("size_vram", 0) / 1048576,
+                            int(m.get("context_length") or 0))
+    except Exception:
+        pass
+    return None
+
+
+def _small_whole(ctx):
+    """The small AI: all of it on the card while that leaves room for other programs (above). Decided from
+    what Ollama has loaded, so the first time Ollama places it itself and the next question may move it."""
+    have = _loaded()
+    free = _free_on_card()
+    if not have or not free or not have[0]:
+        return False
+    size, on_card, room = have
+    need = size + (ctx - room) * PER_TOKEN_MB if room else size
+    spare = free + on_card - need               # what's left for everything else with all of it on the card
+    staying = on_card >= size and ctx == room     # all there already, and not loaded again for more room
+    if staying and not _WHOLE.get("put"):
+        return False            # Ollama put it all there itself: asking for that would only load it again
+    return spare >= (KEEP_MB if staying else LEAVE_MB)
+
+
 def _whole_on_card(ctx):
     """Put all of the AI on the graphics card? Ollama keeps some of it on the processor to be safe, and
     then it writes half as fast (2026-12-05, an 8 GB card: 30 a second, all of it: 56). Only when it
     surely fits: the room asked for is small, and it's already all there or there's room for it."""
-    if _WHOLE["no"] or ctx > CARD_ROOM:
+    no = _WHOLE["no"]
+    if no is True or (no and time.time() < no):
+        return False
+    if MODEL == SMALL_AI:
+        return _small_whole(ctx)
+    if ctx > CARD_ROOM:
         return False
     try:
         with ai._api("/api/ps", None, timeout=10) as r:
@@ -532,7 +574,7 @@ def ask_ai(prompt, image, form, ctx, most):
         except urllib.error.HTTPError as ex:
             said = ex.read().decode("utf8", "replace")[:300]
             if body["options"].pop("num_gpu", None):        # all of it didn't fit after all: as Ollama likes
-                _WHOLE["no"] = True
+                _WHOLE["no"] = time.time() + 600 if MODEL == SMALL_AI else True
             if go == 2:
                 if "memory" in said.lower():
                     raise HandError("There wasn't enough free memory for the AI. Close other programs "
@@ -540,10 +582,11 @@ def ask_ai(prompt, image, form, ctx, most):
                 raise Stuck("The AI had trouble with this page. Try again.") from None
         except (OSError, ValueError):
             if body["options"].pop("num_gpu", None):
-                _WHOLE["no"] = True
+                _WHOLE["no"] = time.time() + 600 if MODEL == SMALL_AI else True
             if go == 2:
                 raise HandError("The AI on this PC didn't answer. Try again, or restart the PC.") from None
         time.sleep(2)
+    _WHOLE["put"] = "num_gpu" in body["options"]       # all of it put on the card by asking
     return (d.get("message") or {}).get("content") or "", d.get("done_reason") == "length"
 
 
