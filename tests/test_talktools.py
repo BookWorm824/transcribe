@@ -289,6 +289,31 @@ def test_tidy_without_the_ai_set_up(monkeypatch):
         TT.tidy([("p", "one two")])
 
 
+def test_tidy_uses_the_reading_ai_on_a_pc_without_the_cleaning_apps(monkeypatch):
+    """Found 2026-12-10: Tidy up looked only for the cleaning apps' text AI, which Transcribe never downloads."""
+    import cleanview_ai as ai
+    monkeypatch.setattr(ai, "start_ollama", lambda wait=60: True)
+    monkeypatch.setattr(ai, "model_ready", lambda: False)
+    monkeypatch.setattr(H, "_models", lambda: {H.MODEL})
+    asked = []
+
+    def ask_ai(prompt, image, form, ctx, most):
+        asked.append((image, form, ctx))
+        return 'Here: {"paragraphs": ["One, two."]}', False
+    monkeypatch.setattr(H, "ask_ai", ask_ai)
+    assert TT.tidy([("p", "one two")]) == ([("p", "One, two.")], 1)
+    assert asked == [(None, TT.SCHEMA, TT.TIDY_ROOM)]
+    # the cleaning apps' AI is still the one used when it's here
+    monkeypatch.setattr(ai, "model_ready", lambda: True)
+    monkeypatch.setattr(ai, "chat", lambda prompt, schema=None, timeout=300: {"paragraphs": ["One; two."]})
+    assert TT.tidy([("p", "one two")]) == ([("p", "One; two.")], 1)
+    # and with neither, it says to read a page once (which gets the reading AI)
+    monkeypatch.setattr(ai, "model_ready", lambda: False)
+    monkeypatch.setattr(H, "_models", lambda: set())
+    with pytest.raises(H.HandError, match="isn't set up"):
+        TT.tidy([("p", "one two")])
+
+
 def test_version_lists_talktools():
     v = json.loads((ROOT / "version.json").read_text("utf8"))
     assert "talktools.py" in v["files"] and v["version"] >= "1.11.0"

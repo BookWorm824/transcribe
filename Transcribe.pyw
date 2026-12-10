@@ -906,8 +906,7 @@ class App(tk.Tk):
             return
         kinds = {p.kind for p in got}
         menu = tk.Menu(self, tearoff=0)
-        if "doc" in kinds:
-            menu.add_command(label="Save for Word\u2026", command=lambda: self._hand_save(".docx", got, len(pages)))
+        menu.add_command(label="Save for Word\u2026", command=lambda: self._hand_save(".docx", got, len(pages)))
         if kinds & {"doc", "recipe", "table"}:
             menu.add_command(label="Save for Excel\u2026", command=lambda: self._hand_save(".xlsx", got, len(pages)))
         menu.add_command(label="Save as PDF\u2026", command=lambda: self._hand_save(".pdf", got, len(pages)))
@@ -1012,9 +1011,10 @@ class App(tk.Tk):
             b.pack(side="right", padx=(X(10), 0))
             self.hand_save_btns[key] = b
             return b
+        # Word for every kind of page, not only typeset ones (the owner, 2026-12-10: "adding word format to
+        # all"); it's the main button where it always was, on typeset pages
         word = "doc" in kinds
-        if word:
-            action("docx", "Save for Word\u2026", lambda: self._hand_save(".docx"), main=True)
+        action("docx", "Save for Word\u2026", lambda: self._hand_save(".docx"), main=word)
         if sheet:
             action("xlsx", "Save for Excel\u2026", lambda: self._hand_save(".xlsx"), main=not word)
         # instead of "Save as text" (the owner, 2026-11-30)
@@ -1022,6 +1022,10 @@ class App(tk.Tk):
         self.hand_copy = action("copy", "Copy all", self._hand_copy)
         if kind == "recipe":            # just the recipe, on the default printer (the owner, 2026-11-30)
             action("print", "Print this page", self._hand_print)
+            # every recipe at once, when there's more than this page's (the owner, 2026-12-10: "let start
+            # with print all recipies")
+            if sum(q.kind == "recipe" for q in pages) > 1:
+                action("printall", "Print all recipes", lambda: self._hand_print(every=True))
             action("scan", "Scan a recipe", lambda: self.start_scan(here=True))    # beside it (2026-11-30)
         back = ttk.Button(f, text="Back to start", style="Plain.TButton", command=self.reset)
         back.pack(side="left")
@@ -1177,7 +1181,8 @@ class App(tk.Tk):
         self.update_idletasks()
         room = self.minsize()[0] - 2 * X(34) - X(12)
         wide = lambda keys: sum(btns[k].winfo_reqwidth() + X(10) for k in keys)         # noqa: E731
-        groups = [("print", "scan") if k == "print" else (k,) for k in btns if k != "scan"]
+        beside = tuple(k for k in ("print", "printall", "scan") if k in btns)
+        groups = [beside if k == "print" else (k,) for k in btns if k not in ("scan", "printall")]
         rows, left = [[]], room - back.winfo_reqwidth()
         for keys in groups:
             if rows[-1] and wide(keys) > left:
@@ -1752,15 +1757,21 @@ class App(tk.Tk):
         btn = self.hand_copy
         self.after(2500, lambda: btn.winfo_exists() and btn.config(text="Copy all"))
 
-    def _hand_print(self):
+    def _hand_print(self, every=False):
         """Print just the recipe showing, with their changes. Windows' print window opens first, to
-        choose the printer and so on (the owner, 2026-11-30: "it needs to pop up the screen")."""
+        choose the printer and so on (the owner, 2026-11-30: "it needs to pop up the screen").
+        every: all the recipes, of every recipe page, in one go, each starting on a sheet of its own."""
         self._hand_keep()
-        recipes = hand.layouts.parse_recipes(self.hand_pages[self.hand_n].text)
+        if every:
+            recipes = [r for q in self.hand_pages if q.kind == "recipe"
+                       for r in hand.layouts.parse_recipes(q.text)]
+        else:
+            recipes = hand.layouts.parse_recipes(self.hand_pages[self.hand_n].text)
         if not recipes:
             messagebox.showinfo(APP, "There's no recipe here to print yet.")
             return
-        btn = self.hand_save_btns["print"]
+        btn = self.hand_save_btns["printall" if every else "print"]
+        btn.usual = btn.cget("text")
         btn.config(text="Printing\u2026", state="disabled")
         font, size = self._page_font()
         look_ = {k: v for k, v, usual in (("font", font, pagefonts.FONT), ("size", size, pagefonts.SIZE)) if v != usual}
@@ -1780,14 +1791,15 @@ class App(tk.Tk):
                     (APP_DATA / "cleanread_last_error.txt").write_text(traceback.format_exc(), encoding="utf8")
                 except OSError:
                     pass
-                trouble = "Couldn't print this recipe. Check that the printer is turned on, then try again."
+                trouble = ("Couldn't print " + ("these recipes" if every else "this recipe") +
+                           ". Check that the printer is turned on, then try again.")
             self.q.put(("printed", btn, printer, trouble))
         threading.Thread(target=work, daemon=True, name="print the recipe").start()
 
     def _hand_printed(self, btn, printer, trouble):
         here = btn.winfo_exists()       # they may have gone to another page meanwhile
         if here:
-            btn.config(text="\u2713 Sent" if printer else "Print this page", state="normal")
+            btn.config(text="\u2713 Sent" if printer else getattr(btn, "usual", "Print this page"), state="normal")
         if printer:
             if here:
                 lbl = self.hand_saved_lbl
@@ -1795,7 +1807,7 @@ class App(tk.Tk):
 
                 def back():
                     if btn.winfo_exists():
-                        btn.config(text="Print this page")
+                        btn.config(text=getattr(btn, "usual", "Print this page"))
                     if lbl.winfo_exists():
                         self._hand_show_saved()
                 self.after(8000, back)

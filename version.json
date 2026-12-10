@@ -1,5 +1,5 @@
 {
- "version": "1.12.5",
+ "version": "1.12.6",
  "from": "CleanRead 1.17.112",
  "files": [
   "Transcribe.pyw",
@@ -34,7 +34,7 @@
   "writer.py"
  ],
  "sha256": {
-  "Transcribe.pyw": "29a4b77916f2773cee5186e3f80d7752fe97da65b36e7e1e1a8fd66ea6171cc5",
+  "Transcribe.pyw": "b01674fd55151f09d899458ad830dd6b7106d84ccecbc01d26291eed433abe8c",
   "cleanread.ico": "c0b7e669c4249512673fbd5a82090ec58641ef26cce234bc41d28a905e685b03",
   "cleanread_logo.png": "d1a30acef32f275fd33c42f00740d9624af366661701437e17ae5253d1b9c998",
   "cleanview_ai.py": "ecaefc9d222996363744a03de709f923aaef0f17f4d3e190fa473512b3befaa1",
@@ -58,7 +58,7 @@
   "rerun.py": "a39db2aa0c061a51d1a5e26b16053a019bf53b2ad7c6a20053e6338f7c14f92d",
   "scanrecipe.py": "f465b7f4774412a98bbe56ad4e9641440518f6962679ac1011ac5462235f2404",
   "talking.py": "47e27f9d5d9d569451290fb1b0cc434c4fd804a1c0ce836d3b6bbc8f50f3fe6d",
-  "talktools.py": "e9c738dc71a3ca263f91d03186df16c44f4abadade1b4b0f4b91b0424894a00e",
+  "talktools.py": "6febb6f5981f1b4ba8faf56021173de0a71cd55817ffe479a0d03fde07dd4392",
   "tablebox.py": "2c6b74049a0f42a415f5512d6555d8e905c9b53b7f92e9b3ec965524c55e16b9",
   "webrecipe.py": "2d49690d53f5a87647c09891a56e5b2706815180ab6c08ffe124f9f223e6dc2c",
   "winprint.py": "db8a42a6ad17e51c30cc127ea3afae576137be5247bdc1b0e23aae6b034becaa",

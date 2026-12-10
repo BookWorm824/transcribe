@@ -17,6 +17,8 @@ import threading
 import wave
 from pathlib import Path
 
+import json
+
 import documents
 import talking
 from handwriting import HandError, Stopped
@@ -291,14 +293,43 @@ def curly(text):
     return "".join(out)
 
 
+TIDY_ROOM, TIDY_MOST = 6144, 1500      # as the pages' reading mostly asks, so the AI isn't loaded again for it
+
+
+def tidy_ai():
+    """The AI on this PC that tidies up -> a function that asks it, or None when there's none yet.
+    The cleaning apps' small text AI when it's here (as Tidy up always used); otherwise the AI Transcribe
+    reads pages with. Until 1.12.6 only the first was looked for, and Transcribe never downloads that one: on
+    a PC without CleanListen or CleanView, Tidy up said to "read any page once" and that never helped
+    (found 2026-12-10)."""
+    import cleanview_ai as ai
+    import handwriting as hand
+    if not ai.start_ollama():
+        return None
+    if ai.model_ready():
+        return lambda prompt: ai.chat(prompt, schema=SCHEMA, timeout=300)
+    try:
+        if hand.MODEL not in hand._models():
+            return None
+    except (OSError, ValueError):
+        return None
+
+    def ask(prompt):
+        said, _ = hand.ask_ai(prompt, None, SCHEMA, TIDY_ROOM, TIDY_MOST)
+        found = re.search(r"\{.*\}", said, re.S)
+        if not found:
+            raise ValueError("no JSON in reply")
+        return json.loads(found.group(0))
+    return ask
+
+
 def tidy(lines, ask=None, progress=lambda f, m: None, stop=lambda: False, most=1800):
     """lines with their punctuation tidied -> (new lines, how many paragraphs changed). Bold or italic lines,
     tables and pictures are left alone, and so is any paragraph whose words the AI changed."""
     if ask is None:
-        import cleanview_ai as ai
-        if not (ai.start_ollama() and ai.model_ready()):
+        ask = tidy_ai()
+        if ask is None:
             raise HandError(NOT_READY)
-        ask = lambda prompt: ai.chat(prompt, schema=SCHEMA, timeout=300)     # noqa: E731
     todo = [k for k, (style, text) in enumerate(lines)
             if style not in TIDY_ROWS and text == documents.plain(text) and words_in(text)]
     groups, now = [], []
