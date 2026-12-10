@@ -306,7 +306,7 @@ def _sweeping_logo(parent, ico, bg, px, paused=None):
     it; he stops by himself when the page changes; paused() (if given): the work is paused, and he
     leans on his broom meanwhile (CleanView 1.18.110). None if it can't be made (then the plain logo)."""
     try:
-        import sweeper as SW
+        import writer as SW         # Transcribe's: the little man writing (the owner, 2026-12-10)
         pic = logo_rgba(ico, px)
         if pic is None:
             return None

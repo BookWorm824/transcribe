@@ -635,8 +635,11 @@ class App(tk.Tk):
                                    command=self.cancel)
         self.back_btn.pack(side="right", padx=(0, 10))
         # the empty space (the tester, 2026-11-07), 50% bigger (2026-11-15): Transcribe's own logo, without the
-        # cleaning apps' little cleaner (the owner, 2026-12-05: "the cleaning man i still in transcribe")
-        LOGO.put_logo(p, "cleanread.ico", BG, LOGO.WORKING_LOGO)
+        # cleaning apps' little cleaner (the owner, 2026-12-05: "the cleaning man i still in transcribe"), and
+        # now with him writing instead (writer.py; the owner, 2026-12-10: "could we modify him so it looks
+        # like he is writing"). While the reading is paused he leans on his pencil.
+        LOGO.put_logo(p, "cleanread.ico", BG, LOGO.WORKING_LOGO, sweeper=True,
+                      paused=lambda: bool(getattr(self, "paused", False)))
 
     def toggle_pause(self):
         """Pause or carry on. The check waits at its next step (a question the AI is already
