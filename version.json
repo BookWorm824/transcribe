@@ -1,5 +1,5 @@
 {
- "version": "1.12.6",
+ "version": "1.12.7",
  "from": "CleanRead 1.17.112",
  "files": [
   "Transcribe.pyw",
@@ -34,7 +34,7 @@
   "writer.py"
  ],
  "sha256": {
-  "Transcribe.pyw": "b01674fd55151f09d899458ad830dd6b7106d84ccecbc01d26291eed433abe8c",
+  "Transcribe.pyw": "00d511eec8fadd31648d8f167236b60b2e7661d1d0eb65393aabd173a48f0ab1",
   "cleanread.ico": "c0b7e669c4249512673fbd5a82090ec58641ef26cce234bc41d28a905e685b03",
   "cleanread_logo.png": "d1a30acef32f275fd33c42f00740d9624af366661701437e17ae5253d1b9c998",
   "cleanview_ai.py": "ecaefc9d222996363744a03de709f923aaef0f17f4d3e190fa473512b3befaa1",

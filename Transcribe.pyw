@@ -108,9 +108,12 @@ WEB_HELP = "Click in the recipe to change it. Press Tab between an amount and it
 TALK_HELP = ("Press Start talking and speak. Your words show in grey as you talk, and are typed where the cursor "
              "is at each pause. Click in the page to fix a word or to talk somewhere else. Pick a line's style, "
              "the font and the size above it.")
-TALK_SAY = ("Press Enter to start or stop. Say “open quote”, “close quote”, “comma”, “period”, “question mark” "
-            "or “new paragraph” to put those in, and “scratch that” to take back what you just said.")
-TALK_IDLE = TALK_SAY + " Nothing you say is sent anywhere."
+# its own line, in the page's ink, so it's seen (the owner, 2026-12-10: "make a note on the voice page to speak
+# puctuation"); every mark here is one talking.py puts in
+TALK_MARKS = ("Say your punctuation out loud: “comma”, “period”, “question mark”, “exclamation mark”, "
+              "“open quote”, “close quote”, “new paragraph”.")
+TALK_SAY = "Press Enter to start or stop. Say “scratch that” to take back what you just said."
+TALK_IDLE = TALK_SAY + " Tidy up adds punctuation you left out. Nothing you say is sent anywhere."
 TALK_LISTENING = "Listening… speak now. " + TALK_SAY
 TALK_PAUSED = "Paused. The microphone is off. Press Resume to carry on talking."
 TALK_SILENT = ("No sound is coming from the microphone. Check that it's plugged in and turned on, and that Windows "
@@ -1088,6 +1091,8 @@ class App(tk.Tk):
                          else (self._font_choice, self._size_choice))
         self.talk_says = None
         if spoken:
+            tk.Label(p, text=TALK_MARKS, bg=BG, fg=INK, font=(FONT, 9, "bold"), anchor="nw", justify="left",
+                     wraplength=self._wide(780)).pack(fill="x", pady=(0, X(2)), before=both)
             self.talk_says = tk.Label(p, text=TALK_IDLE, bg=BG, fg=MUTED, font=(FONT, 9), anchor="nw", justify="left",
                                       wraplength=self._wide(780), height=2)     # two lines always: the page never jumps
             self.talk_says.pack(fill="x", pady=(0, X(6)), before=both)
