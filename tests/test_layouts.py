@@ -181,7 +181,7 @@ def test_writing_corrected_before_recipes_and_tables_still_comes_back(tmp_path):
     assert hashlib.sha1(H.PROMPT.encode()).hexdigest() == "1d07f58e50f2e7cce919ad869a4ec3c7e250f244"
     p = H.pages_of([pic(tmp_path / "a.png")])[0]
     H.KEPT.mkdir(parents=True)
-    key = hashlib.sha1("|".join((p.file_id, "0", H.MODEL, H.PROMPT)).encode()).hexdigest()
+    key = hashlib.sha1("|".join((p.file_id, "0", "qwen3-vl:8b-instruct", H.PROMPT)).encode()).hexdigest()
     (H.KEPT / (key + ".json")).write_text('{"text": "my words", "note": "", "turn": 90}', encoding="utf8")
     assert p.load() and p.text == "my words" and p.turn == 90
 

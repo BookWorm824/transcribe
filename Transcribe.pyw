@@ -857,7 +857,7 @@ class App(tk.Tk):
     def _hand_need_ai(self, files):
         chime()
         if messagebox.askyesno(APP, "Reading pages needs an AI on this PC that isn't here yet. It's a "
-                               f"one-time download of about {hand.MODEL_GB:.0f} GB (and Ollama, the free "
+                               f"one-time download of about {hand.DOWNLOAD_GB:.0f} GB (and Ollama, the free "
                                "program that runs it, if this PC doesn't have it).\n\nGet it now?"):
             self.start_hand(files, get_ai=True, kind=self.hand_picked, before=self.hand_before)
         else:
@@ -2344,7 +2344,7 @@ class App(tk.Tk):
         chime()
         if messagebox.askyesno(APP, "This recipe isn't ready to copy, so Transcribe needs an AI on this PC that "
                                "isn't here yet to find it. It's a one-time download of about "
-                               f"{hand.MODEL_GB:.0f} GB (and Ollama, the free program that runs it, if this PC "
+                               f"{hand.DOWNLOAD_GB:.0f} GB (and Ollama, the free program that runs it, if this PC "
                                "doesn't have it).\n\nGet it now?"):
             self._web_start(get_ai=True)
         else:

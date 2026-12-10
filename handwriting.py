@@ -26,10 +26,43 @@ import rerun
 APP_DATA = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".local" / "share") / "Transcribe"
 KEPT = APP_DATA / "handwriting"
 # Tried on 2026-11-29 on four made-up cursive pages (script fonts, not real handwriting): 0.1% of
-# letters wrong. To try another one, set TRANSCRIBE_MODEL or change it here: a page is read again
-# when the model changes (_key).
-MODEL = os.environ.get("TRANSCRIBE_MODEL", "qwen3-vl:8b-instruct")
-MODEL_GB = 6.2
+# letters wrong. To try another one, set TRANSCRIBE_MODEL: a page is read again when it isn't one of
+# the two below (_key).
+BIG_AI, SMALL_AI = "qwen3-vl:8b-instruct", "qwen3-vl:4b-instruct"
+# GB on the graphics card (with the room a page uses) and GB to download
+AI_SIZES = {BIG_AI: (6.2, 6.2), SMALL_AI: (4.0, 3.3)}
+# The big one only where all of it fits on the card: an 8 GB card. On the owner's table pages
+# (2026-12-10, an RTX 5070 laptop card) the big one read 97.3% of the numbers right in 342 s and the
+# small one 96.9% in 246 s, with a few more row names to check. On a 6 GB card (a GTX 1660 Ti) the big
+# one ran half on the processor: about 27 minutes a big page. With no card the small one is faster
+# too (a big page on the processor alone: 564 s, the big one 1008 s) and as right.
+BIG_CARD_MB = 7500
+
+
+def _card_mb():
+    """MB of memory on this PC's biggest NVIDIA graphics card, or 0 (another make, or no card)."""
+    try:
+        r = subprocess.run(["nvidia-smi", "--query-gpu=memory.total", "--format=csv,noheader,nounits"],
+                           capture_output=True, text=True, timeout=10,
+                           **({"creationflags": 0x08000000} if os.name == "nt" else {}))
+        return max(int(x) for x in r.stdout.split()) if r.returncode == 0 else 0
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return 0
+
+
+def pick_model():
+    """The AI for this PC: TRANSCRIBE_MODEL if set, else the big one where it fits on the card."""
+    return os.environ.get("TRANSCRIBE_MODEL") or (BIG_AI if _card_mb() >= BIG_CARD_MB else SMALL_AI)
+
+
+MODEL = pick_model()
+MODEL_GB, DOWNLOAD_GB = AI_SIZES.get(MODEL, (6.2, 6.2))
+
+
+def key_model():
+    """The AI name pages are kept under. Either of the two keeps them under the big one's name, so a
+    page read on one PC (or before 1.12.0) and corrected is found, not read again, whichever reads."""
+    return BIG_AI if MODEL in AI_SIZES else MODEL
 LONG_SIDE = 2200        # pictures are shrunk to this: small writing stays clear and it fits the AI
 MAX_PIXELS = 3_600_000
 NUM_CTX, NUM_PREDICT = 8192, 3000
@@ -197,7 +230,7 @@ class Page:
     # what was read, and their corrections, kept for next time
     # (each kind apart, so trying a page as a table never loses its corrected writing)
     def _key(self):
-        return hashlib.sha1("|".join((self.file_id, str(self.n), MODEL, KEPT_AS[self.kind])).encode()).hexdigest()
+        return hashlib.sha1("|".join((self.file_id, str(self.n), key_model(), KEPT_AS[self.kind])).encode()).hexdigest()
 
     def as_kind(self, kind):
         """This page to be read as another kind: what was kept for it, or nothing yet."""

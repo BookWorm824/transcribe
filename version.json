@@ -1,5 +1,5 @@
 {
- "version": "1.11.2",
+ "version": "1.12.0",
  "from": "CleanRead 1.17.112",
  "files": [
   "Transcribe.pyw",
@@ -33,7 +33,7 @@
   "wordfile.py"
  ],
  "sha256": {
-  "Transcribe.pyw": "b90ff468f32202b6fe182e98b9b5068a624ff88f455fc3ff5971ef396784b386",
+  "Transcribe.pyw": "5d83c0d38e4820bf1bcc97038628d9cc93242ca59c8b156effffdfebbf3afff8",
   "cleanread.ico": "c0b7e669c4249512673fbd5a82090ec58641ef26cce234bc41d28a905e685b03",
   "cleanread_logo.png": "d1a30acef32f275fd33c42f00740d9624af366661701437e17ae5253d1b9c998",
   "cleanview_ai.py": "ecaefc9d222996363744a03de709f923aaef0f17f4d3e190fa473512b3befaa1",
@@ -44,7 +44,7 @@
   "documents.py": "365225e47bc27e1df7b023471d76d18a7d16c7ee25c124dadd2dfbce32552ca7",
   "freezes.py": "65fed37fde08ca86f452dd10e54f3a1725366abccdd1657055a4294264a2fd36",
   "grids.py": "11c0c8b9229e31650ee1b18606264ec3cbde9deeec6da21d7cd8deee9cc0d2c6",
-  "handwriting.py": "7f12ca4a3d97adc52c25d0f3166521f06793c3cd2afb008472a9917bfe82d4cc",
+  "handwriting.py": "596bf7ad85c18dac81b68bdd246781787c863925d02b8c4c2172330bbe441a1f",
   "launcher.pyw": "3e9e59247c747973d83a448ae742ee2011c394c66bd74efa7e4ade9a9cf609ec",
   "layouts.py": "bed83d08157dafb12ed5da99256307858fcee2d3bcbd16ce746c09cefabff79b",
   "logo.py": "0be7b831765941c08642e4880f31fec46d8dbdadf751f79347bd179012ccfbfb",
