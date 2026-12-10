@@ -190,3 +190,18 @@ def test_transcribe_never_touches_cleanread():
         assert not re.search(r'^\w+ = .*/ "CleanListen"', f.read_text("utf8"), re.M), f.name
     s = (ROOT / "Transcribe.pyw").read_text("utf8")
     assert "import shortcuts" not in s and 'APP = "Transcribe"' in s and "CLEANLISTEN_UPDATE" not in s
+
+
+def test_carrying_on_says_how_many_were_done_already(tmp_path, monkeypatch):
+    """So it doesn't look as if it started over (1.12.3)."""
+    fs = [pic(tmp_path / f"{n}.png", size=(300 + n, 200)) for n in range(3)]
+    answers(monkeypatch, "one", "two", "three")
+    H.read_page(H.pages_of(fs)[0])
+    seen = []
+    H.transcribe(fs, lambda f, m: seen.append(m))
+    assert seen[0].startswith("Reading page 2 of 3 (1 was done already)")
+    fs.append(pic(tmp_path / "3.png", size=(304, 200)))
+    answers(monkeypatch, "four")
+    seen.clear()
+    H.transcribe(fs, lambda f, m: seen.append(m))
+    assert seen[0].startswith("Reading page 4 of 4 (3 were done already)")

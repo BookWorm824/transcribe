@@ -986,10 +986,14 @@ def transcribe(paths, progress=None, cancel=None, kind="text"):
     pages = pages_of(paths)
     todo = unread(pages, kind)
     t0, trouble = time.time(), None
+    # read before (carrying on after Cancel or closing): said, so it doesn't look as if it started over (the
+    # owner, 2026-12-10: "it went back to page 28 but it didnt say to")
+    done = len(pages) - len(todo)
+    done = f" ({done} {'was' if done == 1 else 'were'} done already)" if done else ""
     for k, page in enumerate(todo):
         if stop():
             raise Stopped()
-        msg = f"Reading page {pages.index(page) + 1} of {len(pages)}"
+        msg = f"Reading page {pages.index(page) + 1} of {len(pages)}{done}"
         if k:
             msg += " · " + _left((time.time() - t0) / k * (len(todo) - k))
         else:
