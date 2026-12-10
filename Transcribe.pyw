@@ -458,6 +458,8 @@ class App(tk.Tk):
                 padx=X(12), pady=X(7), anchor="w"))
             self.updated_note.pack(fill="x", pady=(0, X(12)))
 
+        self._unfinished_card(sp.pane(1))
+
         # ----- reading pages
         drop = look.Card(sp.pane(1), fill=SOFT, edge=SOFT_EDGE, radius=16, pad=(20, 18))
         drop.pack(fill="x", padx=(0, X(4)))
@@ -523,6 +525,42 @@ class App(tk.Tk):
             self.talk_last_btn.pack(pady=(X(8), 0))
         sp.refresh()
         sp.go(1)
+
+    def _unfinished_card(self, parent):
+        """Pages that were being read when Transcribe was closed or the reading was cancelled: pick up
+        where it left off (the owner, 2026-12-10: "kind of like clean view, where it says resume what was
+        scanned so far"). The pages it finished are kept, so only the rest are read."""
+        X, was = self._px, self.settings.get("unfinished_read")
+        self.unfinished_btn = None
+        if not isinstance(was, dict) or not was.get("files"):
+            return
+        files = [f for f in was["files"] if os.path.isfile(f)]
+        if not files:
+            self.settings.pop("unfinished_read", None)
+            save_settings(self.settings)
+            return
+        box = look.Card(parent, fill=YELLOW, edge=AMBER, radius=12, pad=(16, 10))
+        box.pack(fill="x", padx=(0, X(4)), pady=(0, X(12)))
+        what = CL.short(Path(files[0]).name, 50) + (f" and {len(files) - 1} more" if len(files) > 1 else "")
+        said = tk.Label(box.body, text=f"Reading these pages isn't finished: {what}\n(started {was.get('saved', '')}). "
+                        "The pages it finished are kept.", bg=YELLOW, fg=YELLOW_INK, font=(FONT, 10),
+                        justify="left", anchor="w", wraplength=self._wide(620))
+        said.pack(side="top", fill="x")
+        row = tk.Frame(box.body, bg=YELLOW)
+        row.pack(side="top", fill="x", pady=(X(8), 0))
+
+        def forget():
+            self.settings.pop("unfinished_read", None)
+            save_settings(self.settings)
+            box.destroy()
+        kind = was.get("kind") if was.get("kind") in hand.KINDS else self.hand_kind_or_doc()
+        self.unfinished_btn = look.Pill(row, "Pick up where I left off", lambda: self.start_hand(files, kind=kind),
+                                        size=10, pad=(16, 8))
+        self.unfinished_btn.pack(side="right")
+        look.Pill(row, "Hide this", forget, kind="quiet", size=10, pad=(12, 8)).pack(side="right", padx=(0, X(6)))
+
+    def hand_kind_or_doc(self):
+        return self.settings.get("read_kind") if self.settings.get("read_kind") in hand.KINDS else "doc"
 
     # ---------- text size ----------
     def _text_size_menu(self):
@@ -689,6 +727,9 @@ class App(tk.Tk):
         elif kind == "web_failed":
             self.show_web()
             messagebox.showerror(f"{APP} couldn't get the recipe", msg[1])
+        elif kind == "read_finished":
+            if self.settings.pop("unfinished_read", None):
+                save_settings(self.settings)
         elif kind == "hand_done":
             self.web_busy = False
             before, self.hand_before = self.hand_before, []
@@ -824,15 +865,52 @@ class App(tk.Tk):
         """get_ai: they said yes to getting the AI that reads handwriting. kind: what to read the
         pages as (else what's picked on the start page). before: pages already open, which these are
         added after."""
-        save_settings(self.settings)
         self.hand_again = self.web_busy = False
         self.hand_before = list(before)
         kind = self.hand_picked = kind or self.hand_kind.get()
+        # offered on the start page until every page is read (as CleanView's unfinished review)
+        self.settings["unfinished_read"] = {"files": [str(f) for f in files], "kind": kind,
+                                            "saved": time.strftime("%d %b, %H:%M").lstrip("0")}
+        save_settings(self.settings)
         name = Path(files[0]).name + (f" and {len(files) - 1} more" if len(files) > 1 else "")
         self.show_working({"recipe": "Reading the recipes\u2026", "table": "Reading the tables\u2026"}.get(
             kind, "Reading the pages\u2026"), "The AI on this PC reads each page and types it out. "
                           "Nothing is sent anywhere. Pages it has finished are kept if you cancel.", name=name)
+        # Save what's read so far, while it reads (the owner, 2026-12-10: "can we make a save what is read so
+        # far button when it is on the scanning page?", "that way people feel comfortable exiting")
+        self.so_far_btn = ttk.Button(self.footer, text="Save what's read so far\u2026", style="Plain.TButton",
+                                     command=lambda: self._hand_so_far(files, kind))
+        self.so_far_btn.pack(side="left")
         threading.Thread(target=self._hand_thread, args=(self.job, files, get_ai, kind), daemon=True).start()
+
+    def _hand_so_far(self, files, kind):
+        """The pages finished so far (kept as each one is done), to save while the rest are read."""
+        try:
+            self.config(cursor="watch")
+            self.update_idletasks()
+            pages = hand.pages_of(files)
+            for p in pages:
+                p.recall_kind(kind)
+                p.load()
+        except hand.HandError as ex:
+            messagebox.showinfo(APP, str(ex))
+            return
+        finally:
+            self.config(cursor="")
+        got = [p for p in pages if p.read and p.words().strip()]
+        if not got:
+            messagebox.showinfo(APP, "No page is finished yet. Try again once the first one is done.")
+            return
+        kinds = {p.kind for p in got}
+        menu = tk.Menu(self, tearoff=0)
+        if "doc" in kinds:
+            menu.add_command(label="Save for Word\u2026", command=lambda: self._hand_save(".docx", got, len(pages)))
+        if kinds & {"doc", "recipe", "table"}:
+            menu.add_command(label="Save for Excel\u2026", command=lambda: self._hand_save(".xlsx", got, len(pages)))
+        menu.add_command(label="Save as PDF\u2026", command=lambda: self._hand_save(".pdf", got, len(pages)))
+        menu.add_command(label="Save as plain text\u2026", command=lambda: self._hand_save(".txt", got, len(pages)))
+        b = self.so_far_btn
+        menu.tk_popup(b.winfo_rootx(), b.winfo_rooty() - menu.yposition("end") - self._px(30))
 
     def _hand_thread(self, job, files, get_ai, kind):
         send = lambda msg: self._send(job, msg)   # noqa: E731
@@ -846,7 +924,9 @@ class App(tk.Tk):
                         send(("hand_need_ai", files))
                         return
                     hand.get_ready(prog, stop)
-                send(("hand_done", hand.transcribe(files, prog, stop, kind)))
+                pages = hand.transcribe(files, prog, stop, kind)
+                send(("read_finished",))
+                send(("hand_done", pages))
             except hand.Stopped:
                 pass                # cancelled: the start page is already showing
             except hand.HandError as ex:
@@ -1724,30 +1804,36 @@ class App(tk.Tk):
         self.hand_saved_lbl.config(text=f"\u2713 Saved as {os.path.normpath(self.hand_saved)} \u00b7 "
                                         "Show in folder" if self.hand_saved else "")
 
-    def _hand_save(self, ending=".txt"):
-        """Save every page as one PDF, Word, Excel or text file. The path, or None if it wasn't saved."""
+    def _hand_save(self, ending=".txt", so_far=None, of=0):
+        """Save every page as one PDF, Word, Excel or text file. The path, or None if it wasn't saved.
+        so_far: just these pages, the ones read so far of `of`, while the rest are still being read."""
         font = self._page_font()
         name, what, write = {".xlsx": ("Save for Excel", "Excel spreadsheet", hand.write_sheet),
                              ".docx": ("Save for Word", "Word document", lambda p, o: hand.write_word(p, o, *font)),
                              ".pdf": ("Save as PDF", "PDF", lambda p, o: hand.write_pdf(p, o, *font)),
                              ".txt": ("Save as plain text", "Plain text", hand.write_text)}[ending]
-        self._hand_keep()
-        first = self.hand_pages[0]
+        pages = so_far or self.hand_pages
+        if not so_far:
+            self._hand_keep()
+        first = pages[0]
         if first.web:                   # there's no picture to save it beside: where the last one went
             folder = self.settings.get("web_folder") or ""
             folder = folder if os.path.isdir(folder) else documents()
         else:
             folder = str(Path(first.path).parent)
+        start = hand.out_name(pages, ending)
+        if so_far:
+            stem = Path(first.path).stem
+            start = stem + " (so far)" + start[len(stem):] if start.startswith(stem) else start
         out = filedialog.asksaveasfilename(
-            title=name, initialdir=folder,
-            initialfile=hand.out_name(self.hand_pages, ending), defaultextension=ending,
+            title=name, initialdir=folder, initialfile=start, defaultextension=ending,
             filetypes=[(what, "*" + ending)])
         if not out:
             return None
         try:
-            self.hand_saved, missed = write(self.hand_pages, out), 0
+            saved, missed = write(pages, out), 0
             if ending in (".docx", ".pdf"):
-                self.hand_saved, missed = self.hand_saved
+                saved, missed = saved
         except hand.HandError as ex:
             messagebox.showinfo(APP, str(ex))
             return None
@@ -1755,6 +1841,12 @@ class App(tk.Tk):
             messagebox.showerror(APP, "Couldn't save it there. If that file is open in another program, close "
                                  "it and try again, or choose another folder.")
             return None
+        if so_far:
+            messagebox.showinfo(APP, f"Saved the pages read so far ({len(pages)} of {of}). Reading carries on.\n\n"
+                                "You can leave at any time: pages that are finished are kept, and choosing the "
+                                "same file again carries on from where it stopped.")
+            return saved
+        self.hand_saved = saved
         if first.web:
             self.settings["web_folder"] = str(Path(self.hand_saved).parent)
             save_settings(self.settings)
