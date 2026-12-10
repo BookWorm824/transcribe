@@ -488,7 +488,8 @@ _WHOLE = {"no": False}  # True: not again this time; a time: not before then
 # card when that leaves LEAVE_MB free for other programs (a browser), and once it's there, while at least KEEP_MB
 # is still free. Less than that (a browser was opened) and Ollama places it again, leaving them room; when there's
 # room again, it all goes back. Each change loads the AI again (10-25 s).
-LEAVE_MB, KEEP_MB = 500, 250
+# 1.12.2 left 500 MB, and the 6 GB card had 357 to spare (2026-12-10): 300 still leaves a browser room to open.
+LEAVE_MB, KEEP_MB = 300, 150
 PER_TOKEN_MB = 0.15     # more room for each more the AI is asked to keep in mind (4b, RTX 5070: 292 MB a 2048)
 
 
@@ -528,6 +529,9 @@ def _small_whole(ctx):
     staying = on_card >= size and ctx == room     # all there already, and not loaded again for more room
     if staying and not _WHOLE.get("put"):
         return False            # Ollama put it all there itself: asking for that would only load it again
+    if staying and spare < KEEP_MB:
+        _WHOLE["no"] = time.time() + 600    # something needed the room: leave it be a while, not back and forth
+        return False
     return spare >= (KEEP_MB if staying else LEAVE_MB)
 
 
