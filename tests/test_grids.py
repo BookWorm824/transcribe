@@ -595,7 +595,9 @@ def page(tmp_path, monkeypatch, form):
 def answers(monkeypatch, rows=None):
     ask, asked = stand_in(rows or made_up_rows())
 
-    def ask_ai(prompt, image, shape, ctx, most):
+    def ask_ai(prompt, image, shape, ctx, most, compact=False):
+        if not prompt.startswith(D.PROMPT):
+            assert compact, "printed tables ask for one-line answers"
         if prompt.startswith(D.PROMPT):
             asked.append((prompt,))
             return json.dumps({"blocks": [{"kind": "heading", "text": "RECORD OF THE VILLAGE FAIR"}, {"kind": "paragraph", "text": "ok"}]}), False
@@ -666,13 +668,13 @@ def test_stopping_or_trouble_changes_nothing(page, monkeypatch):
     with pytest.raises(H.Stopped):
         H.read_page(p, stop=lambda: True)
 
-    def gone(*a):
+    def gone(*a, **k):
         raise H.HandError("The AI on this PC didn't answer.")
     monkeypatch.setattr(H, "ask_ai", gone)
     with pytest.raises(H.HandError):
         H.read_page(p)
 
-    def stuck(*a):
+    def stuck(*a, **k):
         raise H.Stuck("stuck")
     monkeypatch.setattr(H, "ask_ai", stuck)
     with pytest.raises(H.HandError):
@@ -720,7 +722,7 @@ def test_if_reading_it_again_fails_the_old_one_is_still_there(page, monkeypatch)
     p = page("table")
     kept_before(p, [["old", "1"]])
 
-    def gone(*a):
+    def gone(*a, **k):
         raise H.HandError("The AI on this PC didn't answer.")
     monkeypatch.setattr(H, "ask_ai", gone)
     back, = H.transcribe([p.path], kind="table")

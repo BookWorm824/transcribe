@@ -1,5 +1,5 @@
 {
- "version": "1.12.7",
+ "version": "1.12.8",
  "from": "CleanRead 1.17.112",
  "files": [
   "Transcribe.pyw",
@@ -45,7 +45,7 @@
   "documents.py": "365225e47bc27e1df7b023471d76d18a7d16c7ee25c124dadd2dfbce32552ca7",
   "freezes.py": "65fed37fde08ca86f452dd10e54f3a1725366abccdd1657055a4294264a2fd36",
   "grids.py": "11c0c8b9229e31650ee1b18606264ec3cbde9deeec6da21d7cd8deee9cc0d2c6",
-  "handwriting.py": "914fb8d5b8c4afc594e118b52e7f7956903500e9a19ed66d94a9f0de1bc03007",
+  "handwriting.py": "d7057d58f17fcaaac10f55a1c2a56f6ee56308c61e59b4c5ed110d01d002696e",
   "launcher.pyw": "3e9e59247c747973d83a448ae742ee2011c394c66bd74efa7e4ade9a9cf609ec",
   "layouts.py": "bed83d08157dafb12ed5da99256307858fcee2d3bcbd16ce746c09cefabff79b",
   "logo.py": "be51d5642d384a078cbf319675ede6b0ef3c05d0ae5cd4b7888a3af64d9889b2",

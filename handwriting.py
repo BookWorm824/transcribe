@@ -557,7 +557,13 @@ def _whole_on_card(ctx):
     return _free_on_card() >= MODEL_GB * 1024 + 1100
 
 
-def ask_ai(prompt, image, form, ctx, most):
+# The AI lays its answers out over many lines with spaces in front, which is all more for it to write, and writing
+# is most of a page's time. For printed tables it's asked for one line instead: on the answer key (2026-12-11) just
+# as many numbers right, and faster with the big and the small AI. Only tables were tried, so only tables ask.
+COMPACT_ASK = "Write the JSON on one line, with no line breaks and no spaces between its parts."
+
+
+def ask_ai(prompt, image, form, ctx, most, compact=False):
     """Ask the AI on this PC. -> (its answer, was it cut short?). Trouble is a HandError."""
     message = {"role": "user", "content": prompt}
     if image:
@@ -566,6 +572,8 @@ def ask_ai(prompt, image, form, ctx, most):
             "options": {"temperature": 0, "num_ctx": ctx, "num_predict": most}}
     if form:
         body["format"] = form
+        if compact:
+            message["content"] = prompt + " " + COMPACT_ASK
     if _whole_on_card(ctx):
         body["options"]["num_gpu"] = 999
     for go in (1, 2):
@@ -619,7 +627,8 @@ def _read_table(page, found, say, stop, many=grids.ROWS):
         buf = io.BytesIO()
         picture.convert("RGB").save(buf, "PNG")
         try:
-            return ask_ai(prompt, base64.b64encode(buf.getvalue()).decode(), form, *grids.room(picture, boxes))
+            return ask_ai(prompt, base64.b64encode(buf.getvalue()).decode(), form, *grids.room(picture, boxes),
+                          compact=True)
         except Stuck:
             return "", True         # it's tried another way, then in smaller pieces (grids.read_rows)
     heads, body, whole = grids.read(grid, rows, ask, lambda f, m="": say(f * 0.95, m), stop, many)

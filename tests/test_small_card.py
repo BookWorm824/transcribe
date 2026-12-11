@@ -129,3 +129,13 @@ def test_the_big_ai_is_as_before(card, monkeypatch):
     H.ask_ai("hi", None, None, 6144, 100)
     H.ask_ai("hi", None, None, 10240, 100)
     assert gpu(card) == [999, None]
+
+
+def test_one_line_answers_only_when_asked(card):
+    """1.12.8: printed tables ask for one-line answers (as right on the answer key, and faster); nothing else does."""
+    form = {"type": "object"}
+    H.ask_ai("Read it.", None, form, 10240, 100, compact=True)
+    H.ask_ai("Read it.", None, form, 10240, 100)
+    H.ask_ai("Read it.", None, None, 10240, 100, compact=True)       # no form: nothing to lay out
+    said = [a["messages"][0]["content"] for a in card["asked"]]
+    assert said == ["Read it. " + H.COMPACT_ASK, "Read it.", "Read it."]
